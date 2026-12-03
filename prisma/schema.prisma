@@ -1,0 +1,103 @@
+// Le Musée des Réussites de l'Humanité — schéma SQLite
+// Défi 5 (logs) + état de visite + casino + file de commandes MCP
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Journal d'erreurs multi-niveaux (Défi 5)
+model ErrorLog {
+  id         Int      @id @default(autoincrement())
+  createdAt  DateTime @default(now())
+  /// debug | info | warn | error | fatal
+  level      String
+  /// Frontend | Database/SQL | API/Server | MCP
+  component  String
+  message    String
+  stack      String?
+  /// Message de diagnostic lisible par un humain
+  diagnostic String?
+  /// Route HTTP, URL de la page ou nom du tool MCP
+  source     String?
+  statusCode Int?
+  /// Contexte JSON sérialisé (userAgent, query, payload tronqué...)
+  context    String?
+
+  @@index([createdAt])
+  @@index([component])
+  @@index([level])
+}
+
+/// État de visite d'un visiteur (identifiant généré côté navigateur)
+model Visitor {
+  id             String   @id
+  currentFloor   Int      @default(0)
+  maxFloor       Int      @default(0)
+  tokens         Int      @default(5)
+  /// Tableau JSON des identifiants d'œuvres consultées
+  viewed         String   @default("[]")
+  rooftopReached Boolean  @default(false)
+  secretFound    Boolean  @default(false)
+  /// Tableau JSON des anecdotes rares débloquées au casino
+  unlocked       String   @default("[]")
+  /// Niveau d'indice vers l'Easter Egg (0..3)
+  hintLevel      Int      @default(0)
+  /// Tableau JSON des récompenses déjà réclamées (ex: "pingu-2")
+  rewards        String   @default("[]")
+  lastSeenAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([lastSeenAt])
+
+  bets     CasinoBet[]
+  commands VisitorCommand[]
+}
+
+/// File de commandes poussées par le serveur MCP vers le musée 3D
+model VisitorCommand {
+  id        Int      @id @default(autoincrement())
+  visitorId String
+  /// teleport | mascot
+  type      String
+  payload   String
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  visitor Visitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([visitorId, consumed])
+}
+
+/// Défis proposés par le croupier IA et paris résolus (Défi 1)
+model CasinoBet {
+  id         Int      @id @default(autoincrement())
+  visitorId  String
+  floor      Int
+  /// quiz | prediction | roulette
+  kind       String
+  question   String
+  /// JSON: options proposées
+  options    String
+  /// Index de la bonne réponse — jamais envoyé au client avant résolution
+  answer     Int
+  /// Cote (multiplicateur) personnalisée
+  odds       Float
+  stake      Int      @default(0)
+  choice     Int?
+  won        Boolean?
+  payout     Int      @default(0)
+  /// offered | resolved
+  status     String   @default("offered")
+  createdAt  DateTime @default(now())
+  resolvedAt DateTime?
+
+  visitor Visitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([visitorId, status])
+}

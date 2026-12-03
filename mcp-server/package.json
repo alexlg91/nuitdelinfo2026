@@ -1,0 +1,30 @@
+{
+  "name": "musee-reussites-mcp-server",
+  "version": "1.0.0",
+  "description": "Serveur MCP du Musée des Réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026, équipe M1 Cyber",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "musee-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js --stdio",
+    "start:http": "node dist/index.js --http",
+    "dev": "tsx src/index.ts --stdio",
+    "dev:http": "tsx src/index.ts --http",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}
