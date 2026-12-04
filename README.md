@@ -1,6 +1,6 @@
 # Le Panthéon du Progrès (2006–2046)
 
-Projet de l'équipe M1 Cyber pour La Nuit de l'Info 2026.
+Projet de l'équipe Malfrats Boys pour La Nuit de l'Info 2026.
 Université Catholique de Lille, Faculté de Gestion, Économie & Sciences (FGES), École du Numérique (EDN).
 
 Un musée en 3D qu'on visite à la première personne, du hall d'accueil jusqu'au toit. Chaque étage couvre une décennie de progrès, de l'iPhone de 2007 aux hologrammes de 2046, et les supports d'exposition vieillissent avec lui : tableaux et vitrines, puis écrans, puis objets en lévitation, puis hologrammes. Sur le toit, le ciel est une Nuit étoilée animée.
