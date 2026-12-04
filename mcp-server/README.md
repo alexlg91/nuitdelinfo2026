@@ -1,4 +1,4 @@
-# Serveur MCP du Musée des Réussites de l'Humanité
+# Serveur MCP du Panthéon du Progrès
 
 Défi 4 de la Nuit de l'Info 2026 (« IA qu'à demander »), équipe M1 Cyber.
 

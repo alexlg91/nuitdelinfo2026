@@ -1,5 +1,5 @@
 /**
- * Catalogue des œuvres du Musée des Réussites de l'Humanité (2006–2046).
+ * Catalogue des œuvres du Panthéon du Progrès (2006–2046).
  * Source unique partagée par le musée 3D, les API, la mascotte, le croupier IA
  * et le serveur MCP.
  *

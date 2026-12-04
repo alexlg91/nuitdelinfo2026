@@ -59,7 +59,7 @@ const IDLE: string[] = [
   "Tu admires l'œuvre ou tu as buggé ?",
   "Hé ho ! Tu es toujours là ? Je commence à me sentir comme une pancarte.",
   "Si tu restes immobile encore un peu, le gardien va t'exposer avec les autres œuvres.",
-  "Petit rappel : ZQSD ou les flèches pour avancer, la souris pour regarder, E pour interagir.",
+  "Petit rappel : ZQSD ou les flèches pour avancer, Espace pour sauter, la souris pour regarder, E pour interagir.",
 ];
 
 export function jokeFor(floor: number): string {
@@ -76,7 +76,11 @@ export function idleLine(ctx: MascotContext): string {
   return IDLE[Math.floor(Math.random() * IDLE.length)];
 }
 
-export function greetingFor(floor: number): string {
+/**
+ * Salutation à l'arrivée sur un niveau. Règle de parcours : rien n'annonce ce qui
+ * se trouve au-dessus de l'étage courant (ni le toit, ni la salle cachée).
+ */
+export function greetingFor(floor: number, progress?: { rooftopReached: boolean; secretFound: boolean }): string {
   switch (floor) {
     case 0:
       return "Salut, je suis Chrono, ton guide ! Je ne suis qu'un croquis pour l'instant. Prends l'ascenseur au fond du hall : je grandirai à chaque étage.";
@@ -85,11 +89,14 @@ export function greetingFor(floor: number): string {
     case 2:
       return "Étage 2 : 2017 – 2026. Les tableaux deviennent des écrans… et moi, je mue. Regarde ma nouvelle coupe !";
     case 3:
+      if (progress?.rooftopReached && !progress.secretFound)
+        return "Étage 3 : c'est ici que la salle s'est déverrouillée. Cherche du côté de l'ascenseur… une lumière veille sur l'entrée.";
       return "Étage 3 : 2027 – 2036. Les objets lévitent, moi j'ai des implants. On vit une époque formidable.";
     case 4:
-      return "Étage 4 : 2037 – 2046. Tout n'est plus que lumière, moi compris. Encore un étage et tu verras le ciel.";
+      return "Étage 4 : 2037 – 2046. Tout n'est plus que lumière, moi compris. Dernier étage de la collection : prends ton temps.";
     case 5:
-      return "Bienvenue sur le toit ! Merci du fond du cœur pour ta visite du Musée des Réussites de l'Humanité. L'ascenseur est désormais libre : tu peux revisiter n'importe quel étage.";
+      if (progress?.rooftopReached) return "De retour sous la Nuit étoilée ! Le télescope t'attend, et l'ascenseur reste libre.";
+      return "Surprise ! Bienvenue sur le toit. Merci du fond du cœur pour ta visite du Panthéon du Progrès. L'ascenseur est désormais libre : tu peux revisiter n'importe quel étage.";
     default:
       return "On est où, là ?";
   }
@@ -97,6 +104,15 @@ export function greetingFor(floor: number): string {
 
 export const ROOFTOP_THANKS =
   "Merci d'avoir parcouru quarante ans de réussites avec moi ! Sous cette Nuit étoilée, je deviens sage : souviens-toi que chaque progrès a ses dérives… L'ascenseur est maintenant débloqué, choisis l'étage de ton choix.";
+
+/** Annonce de fin de visite : la salle easter egg (étage 3) vient de se déverrouiller */
+export const SECRET_UNLOCKED =
+  "Psst… en fin de visite, une salle vient de se déverrouiller à l'étage 3. Elle ne figure sur aucun plan. Prends l'ascenseur et va jeter un œil près de la cabine.";
+
+/** Dernier étage dont le visiteur a le droit d'entendre parler (pas de spoiler des étages suivants) */
+export function visibleFloor(ctx: Pick<MascotContext, "floor" | "rooftopReached">): number {
+  return ctx.rooftopReached ? 4 : Math.max(0, Math.min(4, ctx.floor));
+}
 
 export function unseenOnFloor(ctx: MascotContext): Exhibit[] {
   return exhibitsOnFloor(ctx.floor).filter((e) => !ctx.viewed.includes(e.id));
@@ -106,8 +122,11 @@ function has(q: string, ...words: string[]) {
   return words.some((w) => q.includes(w));
 }
 
+/** Avant la fin de la visite, la salle n'existe pas encore : aucune allusion précise */
+const HINT_LOCKED = "Un secret ? Les meilleurs se méritent : termine d'abord la visite, on en reparlera.";
+
 const HINTS = [
-  "Un musée a toujours une pièce qu'il ne montre pas… Gagne au casino, le croupier sait des choses.",
+  "Une salle vient de se déverrouiller à l'étage 3… Gagne au casino, le croupier sait des choses.",
   "Au 3e étage, l'ascenseur cache quelque chose dans son dos. Je n'ai rien dit.",
   "À droite des portes de l'ascenseur du 3e étage, un panneau marqué d'un sablier sonne creux. Appuie sur E devant lui.",
 ];
@@ -128,6 +147,7 @@ export function answerQuestion(question: string, ctx: MascotContext): string {
 
   if (has(q, "secret", "cache", "easter", "derive", "mystere", "panneau")) {
     if (ctx.secretFound) return "La Salle des Dérives ? Tu l'as déjà trouvée… Certaines réussites ont un prix.";
+    if (!ctx.rooftopReached) return HINT_LOCKED;
     return HINTS[Math.min(ctx.hintLevel, HINTS.length - 1)];
   }
 
@@ -135,23 +155,23 @@ export function answerQuestion(question: string, ctx: MascotContext): string {
     return `Tu as ${ctx.tokens} Jetons de Chronos. Chaque pancarte lue pour la première fois en rapporte 2. À chaque étage, la Machine à Proba Chronologique (au centre de la salle) te propose quiz, paris et roulette. Gagner débloque des anecdotes rares… et parfois des indices.`;
 
   if (has(q, "pingu", "pingouin", "manchot", "arcade", "borne"))
-    return "La borne d'arcade est au fond de chaque salle, côté gauche. Active-la et Pingu sautera sur les vrais éléments de la page pour attraper le poisson doré. Touche 🐧 dans le menu aussi !";
+    return "Chaque étage cache un appareil de jeu de son époque. Approche-toi, appuie sur E, et Pingu sautera sur les vrais éléments de la page pour attraper le poisson doré !";
 
-  if (has(q, "ascenseur", "monter", "descendre", "etage suivant", "toit", "rooftop")) {
-    if (ctx.rooftopReached) return "Depuis que tu as atteint le toit, l'ascenseur est libre : entre dans la cabine et choisis n'importe quel étage.";
-    return "Entre dans la cabine au fond de la salle (côté nord) : les portes se ferment et tu montes d'un étage. Sens unique jusqu'au Rooftop, ensuite c'est open bar.";
+  if (has(q, "ascenseur", "monter", "descendre", "etage suivant", "toit", "rooftop", "dernier etage")) {
+    if (ctx.rooftopReached) return "Depuis la fin de ta visite, l'ascenseur est libre : entre dans la cabine et choisis n'importe quel étage.";
+    return "Entre dans la cabine au fond de la salle (côté nord) : les portes se ferment et tu montes d'un étage. Sens unique ! Ce qui t'attend au bout ? Je ne dirai rien.";
   }
 
   if (has(q, "commande", "touche", "clavier", "bouger", "deplacer", "souris", "controle"))
-    return "ZQSD ou les flèches pour marcher, Maj pour courir, la souris pour regarder, E ou clic pour interagir, C pour me parler, Échap pour le menu.";
+    return "ZQSD ou les flèches pour marcher, Maj pour courir, Espace pour sauter, la souris pour regarder, E ou clic pour interagir, C pour me parler, Échap pour le menu.";
 
   if (has(q, "credit", "equipe", "qui a fait", "auteur", "createur", "universite"))
-    return "Ce musée a été conçu par l'équipe M1 Cyber — ROIG Reda, DUEZ Bastien, Seneschael Mattieu et LEGER Alexandre — de l'Université Catholique de Lille (FGES · École du Numérique), pour La Nuit de l'Info 2026.";
+    return "Les crédits sont dans le menu : appuie sur Échap, puis « Crédits ».";
 
   if (has(q, "que voir", "quoi voir", "conseil", "suivant", "pas vu", "reste", "visiter", "oeuvre", "recommand")) {
     const unseen = unseenOnFloor(ctx);
-    if (ctx.floor === 0) return "Au RDC, lis les crédits et les commandes, puis file dans l'ascenseur au fond du hall !";
-    if (ctx.floor === 5) return "Ici, contemple le ciel. Pour revoir des œuvres, prends l'ascenseur : il est libre maintenant.";
+    if (ctx.floor === 0) return "Au rez-de-chaussée, jette un œil au panneau des commandes, puis file dans l'ascenseur au fond du hall !";
+    if (ctx.floor === 5) return "Ici, contemple le ciel : le télescope est là pour ça. Pour revoir des œuvres, prends l'ascenseur : il est libre maintenant.";
     if (unseen.length === 0) return "Tu as tout vu à cet étage, bravo ! Direction l'ascenseur pour la suite.";
     const e = unseen[0];
     return `Il te reste ${unseen.length} œuvre${unseen.length > 1 ? "s" : ""} ici. Je te conseille « ${e.title} » (${e.year}) : ${describeLocation(e)}.`;
@@ -160,13 +180,17 @@ export function answerQuestion(question: string, ctx: MascotContext): string {
   const year = q.match(/\b(20[0-4]\d)\b/);
   if (year) {
     const y = Number(year[1]);
-    const list = EXHIBITS.filter((e) => e.year === y);
+    const known = EXHIBITS.filter((e) => e.floor <= visibleFloor(ctx));
+    const list = known.filter((e) => e.year === y);
     if (list.length) return list.map((e) => `${e.year} — « ${e.title} » : ${e.short} (${describeLocation(e)})`).join(" ");
-    const near = [...EXHIBITS].sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y))[0];
-    return `Aucune œuvre exactement en ${y}. La plus proche : « ${near.title} » (${near.year}).`;
+    if (EXHIBITS.some((e) => e.year === y)) return `${y} ? Patience : cette époque t'attend plus loin dans la visite.`;
+    const near = [...known].sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y))[0];
+    if (!near) return "Monte d'abord à l'étage 1 : c'est là que commence la collection.";
+    return `Aucune œuvre exactement en ${y}. La plus proche que tu puisses voir : « ${near.title} » (${near.year}).`;
   }
 
-  const found = searchExhibits(question);
+  // Pas de spoiler : seules les œuvres des étages déjà ouverts au visiteur
+  const found = searchExhibits(question).filter((e) => e.floor <= visibleFloor(ctx));
   if (found.length) {
     const e = found[0];
     return `« ${e.title} » (${e.year}) : ${e.short} Tu la trouveras ${describeLocation(e)}.`;

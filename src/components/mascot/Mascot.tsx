@@ -4,7 +4,9 @@
  *  - vieillit à chaque étage (esquisse → enfant → jeune adulte → cyborg → sage holographique)
  *  - répliques spontanées (inactivité, blagues d'époque), indications vers les œuvres non vues
  *  - questions-réponses (IA Claude si configurée, sinon moteur local hors ligne)
- *  - réglages persistants (masquer, fréquence), navigation clavier complète, prefers-reduced-motion
+ *  - réglages persistants (activer, fréquence) dans le menu Échap, navigation clavier complète
+ * Le personnage lui-même est en 3D dans la scène (museum/Companion.tsx) ; ce composant gère
+ * ses répliques (bulle) et le panneau de questions (touche C).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FLOORS } from "@/lib/floors";
@@ -13,28 +15,11 @@ import { apiPost } from "@/lib/client/api";
 import { teleportTo } from "@/lib/client/actions";
 import { unlockPointer } from "@/lib/client/pointer";
 import { useMuseum } from "@/store/museum";
-import { MascotAvatar } from "./MascotAvatar";
+import { usePrefs } from "@/store/prefs";
 
-const PREFS_KEY = "chrono-prefs";
-const FREQ_LABELS = ["Muet", "Discret", "Normal", "Bavard"] as const;
 /** Intervalle minimal entre deux répliques spontanées, par niveau de fréquence */
 const FREQ_INTERVAL = [Infinity, 75_000, 40_000, 20_000];
 const IDLE_AFTER = 25_000;
-
-interface Prefs {
-  hidden: boolean;
-  frequency: 0 | 1 | 2 | 3;
-}
-
-function loadPrefs(): Prefs {
-  try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
-    const f = Number(p.frequency);
-    return { hidden: Boolean(p.hidden), frequency: (f >= 0 && f <= 3 ? f : 2) as Prefs["frequency"] };
-  } catch {
-    return { hidden: false, frequency: 2 };
-  }
-}
 
 function context(): MascotContext {
   const s = useMuseum.getState();
@@ -50,63 +35,45 @@ export function Mascot() {
   const chatOpen = useMuseum((s) => s.chatOpen);
   const modal = useMuseum((s) => s.modal);
   const viewed = useMuseum((s) => s.viewed);
-  const inSecretRoom = useMuseum((s) => s.inSecretRoom);
-  const [prefs, setPrefs] = useState<Prefs>({ hidden: false, frequency: 2 });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const enabled = usePrefs((s) => s.mascotEnabled);
+  const frequency = usePrefs((s) => s.mascotFrequency);
+  const hidden = !enabled;
   const [question, setQuestion] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [evolving, setEvolving] = useState(false);
   const [hoverBubble, setHoverBubble] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSpontaneous = useRef(Date.now());
   const stage = FLOORS[floor].mascotStage;
   const current = queue[0];
 
-  // Préférences persistées
-  useEffect(() => setPrefs(loadPrefs()), []);
-  const updatePrefs = (p: Partial<Prefs>) =>
-    setPrefs((prev) => {
-      const next = { ...prev, ...p };
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-      } catch {
-        /* stockage indisponible */
-      }
-      return next;
-    });
-
   // Évolution à chaque changement de stade
   const prevStage = useRef(stage);
   useEffect(() => {
     if (prevStage.current === stage) return;
-    const grew = stage > prevStage.current;
+    const grew = stage > prevStage.current && useMuseum.getState().started;
     prevStage.current = stage;
-    if (!grew) return;
-    setEvolving(true);
+    if (!grew || hidden) return;
     useMuseum.getState().toast(`${MASCOT_NAME} évolue : ${STAGE_NAMES[stage]} !`, "success");
-    const t = window.setTimeout(() => setEvolving(false), 1400);
-    return () => clearTimeout(t);
-  }, [stage]);
+  }, [stage, hidden]);
 
   // Durée d'affichage d'une bulle, puis message suivant
   useEffect(() => {
     if (!current) return;
-    if (prefs.hidden && current.tone === "mcp") useMuseum.getState().toast(`${MASCOT_NAME} : ${current.text}`, "ai");
+    if (hidden && current.tone === "mcp") useMuseum.getState().toast(`${MASCOT_NAME} : ${current.text}`, "ai");
     if (hoverBubble) return;
-    const ms = prefs.hidden ? 50 : Math.min(16_000, Math.max(5_000, 3_500 + current.text.length * 45));
+    const ms = hidden ? 50 : Math.min(16_000, Math.max(5_000, 3_500 + current.text.length * 45));
     const t = window.setTimeout(() => useMuseum.getState().shiftMascot(), ms);
     return () => clearTimeout(t);
-  }, [current, prefs.hidden, hoverBubble]);
+  }, [current, hidden, hoverBubble]);
 
   // Répliques spontanées : inactivité, blagues d'époque, œuvres non vues
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = useMuseum.getState();
       if (!s.started || s.modal || s.pingu || s.chatOpen || s.mascotQueue.length > 0) return;
-      const p = prefs;
-      if (p.hidden || p.frequency === 0) return;
+      if (hidden || frequency === 0) return;
       const now = Date.now();
-      if (now - lastSpontaneous.current < FREQ_INTERVAL[p.frequency]) return;
+      if (now - lastSpontaneous.current < FREQ_INTERVAL[frequency]) return;
       lastSpontaneous.current = now;
       const idle = now - s.lastActivity > IDLE_AFTER;
       const ctx = context();
@@ -115,12 +82,11 @@ export function Mascot() {
       else s.say(idleLine(ctx), "idle");
     }, 2_000);
     return () => clearInterval(id);
-  }, [prefs]);
+  }, [hidden, frequency]);
 
   const openChat = useCallback(() => {
     unlockPointer();
     useMuseum.getState().setChatOpen(true);
-    setSettingsOpen(false);
     window.setTimeout(() => inputRef.current?.focus(), 30);
   }, []);
   const closeChat = useCallback(() => {
@@ -135,13 +101,13 @@ export function Mascot() {
       const s = useMuseum.getState();
       if (e.code === "KeyC" && s.started && !s.modal && !s.pingu && !e.repeat) {
         e.preventDefault();
-        if (prefs.hidden) updatePrefs({ hidden: false });
+        if (hidden) usePrefs.getState().setMascot({ enabled: true });
         openChat();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openChat, prefs.hidden]);
+  }, [openChat, hidden]);
 
   const ask = async (q: string) => {
     const text = q.trim();
@@ -164,18 +130,7 @@ export function Mascot() {
 
   if (!started) return null;
 
-  if (prefs.hidden) {
-    return (
-      <button
-        className="glass btn fixed right-4 bottom-4 z-30 rounded-full"
-        onClick={() => updatePrefs({ hidden: false })}
-        aria-label={`Afficher ${MASCOT_NAME}, la mascotte`}
-        data-pingu="platform"
-      >
-        <span aria-hidden>⏳</span> {MASCOT_NAME}
-      </button>
-    );
-  }
+  if (hidden) return null;
 
   const showBubble = current && !(modal && !current.force);
 
@@ -274,49 +229,6 @@ export function Mascot() {
         </div>
       )}
 
-      {/* Réglages */}
-      {settingsOpen && (
-        <div className="glass animate-pop pointer-events-auto w-64 rounded-2xl p-3 text-sm shadow-xl" role="group" aria-label={`Réglages de ${MASCOT_NAME}`}>
-          <label className="flex items-center justify-between gap-2">
-            Fréquence des interventions
-            <span className="font-semibold">{FREQ_LABELS[prefs.frequency]}</span>
-          </label>
-          <input
-            type="range"
-            min={0}
-            max={3}
-            step={1}
-            value={prefs.frequency}
-            onChange={(e) => updatePrefs({ frequency: Number(e.target.value) as Prefs["frequency"] })}
-            className="mt-1 w-full accent-[var(--accent)]"
-            aria-label="Fréquence des interventions de Chrono"
-            aria-valuetext={FREQ_LABELS[prefs.frequency]}
-          />
-          <button className="btn mt-2 w-full" onClick={() => updatePrefs({ hidden: true })}>
-            Masquer {MASCOT_NAME}
-          </button>
-        </div>
-      )}
-
-      {/* Avatar + actions */}
-      <div className="pointer-events-auto flex items-end gap-2">
-        <div className="flex flex-col gap-1.5">
-          <button className="glass btn rounded-full px-3 py-1.5 text-xs" onClick={chatOpen ? closeChat : openChat} aria-expanded={chatOpen} aria-keyshortcuts="C">
-            💬 Question <kbd className="kbd">C</kbd>
-          </button>
-          <button className="glass btn rounded-full px-3 py-1.5 text-xs" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen}>
-            ⚙️ Réglages
-          </button>
-        </div>
-        <button
-          className={`rounded-full ${evolving ? "animate-pop" : "animate-float"} drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)]`}
-          onClick={chatOpen ? closeChat : openChat}
-          aria-label={`Parler à ${MASCOT_NAME}`}
-          data-pingu="platform"
-        >
-          <MascotAvatar stage={stage} talking={Boolean(showBubble) || thinking} size={88} mood={inSecretRoom ? "worried" : "happy"} />
-        </button>
-      </div>
     </aside>
   );
 }

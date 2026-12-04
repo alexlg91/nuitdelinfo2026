@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Prisma embarque un moteur natif : on le laisse hors du bundle serveur.
   serverExternalPackages: ["@prisma/client", ".prisma/client"],
   poweredByHeader: false,
+  // Pas d'indicateur Next.js en bas à gauche de l'écran pendant le développement
+  devIndicators: false,
   async headers() {
     return [
       {

@@ -1,12 +1,17 @@
 "use client";
-/** Hall d'accueil (RDC) : enseigne, crédits & logos, commandes, banque d'accueil, plantes. */
+/**
+ * Hall d'accueil (RDC), plus compact : tapis rouge de l'entrée jusqu'à l'ascenseur,
+ * enseigne au-dessus des portes, affiche du Panthéon, panneau des commandes, banque
+ * d'accueil, bancs, jardinières, arbres et appliques. Ni croupier ni borne de jeu ici.
+ */
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { HALL } from "@/lib/layout";
-import { CREDITS } from "@/lib/credits";
+import { CARPET, ELEVATOR, HALL, LOBBY } from "@/lib/layout";
 import { Interactive, Spot, gold } from "./common";
-import { loadTextureWithFallback, panelTexture } from "./textures";
+import { Plant, PottedTree, ShrubPlanter, WallSconce } from "./Decor";
 import { Bench } from "./Furniture";
+import { loadTextureWithFallback, panelTexture } from "./textures";
+import { LOBBY_FURNITURE } from "./world";
 
 function useLogo(url: string, label: string) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
@@ -21,21 +26,81 @@ function useLogo(url: string, label: string) {
   return tex;
 }
 
-function Plant({ position }: { position: [number, number, number] }) {
+/** Tapis rouge bordé d'or, de la porte d'entrée aux portes de l'ascenseur */
+function RedCarpet() {
+  const len = CARPET.z2 - CARPET.z1;
+  const cz = (CARPET.z1 + CARPET.z2) / 2;
+  const w = CARPET.halfW * 2;
   return (
-    <group position={position}>
-      <mesh position={[0, 0.35, 0]}>
-        <cylinderGeometry args={[0.45, 0.35, 0.7, 24]} />
-        <meshStandardMaterial color="#f2f2ef" roughness={0.6} />
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, cz]}>
+        <planeGeometry args={[w, len]} />
+        <meshStandardMaterial color="#7d1820" roughness={0.95} />
       </mesh>
-      {[
-        [0, 1.2, 0, 0.55],
-        [0.25, 1.55, 0.1, 0.4],
-        [-0.2, 1.7, -0.1, 0.35],
-      ].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]}>
-          <icosahedronGeometry args={[r, 1]} />
-          <meshStandardMaterial color={i ? "#3f7d4a" : "#356b3f"} roughness={0.9} flatShading />
+      {[-1, 1].map((s) => (
+        <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[s * (CARPET.halfW - 0.09), 0.008, cz]}>
+          <planeGeometry args={[0.07, len]} />
+          <meshStandardMaterial color="#c8a24a" metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function ReceptionDesk() {
+  const d = LOBBY_FURNITURE.desk;
+  return (
+    <group position={[d.x, 0, d.z]}>
+      <mesh position={[0, 0.55, 0]}>
+        <boxGeometry args={[d.hx * 2, 1.1, d.hz * 2]} />
+        <meshStandardMaterial color="#fbfbf9" roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.12, 0]}>
+        <boxGeometry args={[d.hx * 2 + 0.1, 0.05, d.hz * 2 + 0.1]} />
+        <meshStandardMaterial color="#b8893a" metalness={0.8} roughness={0.3} />
+      </mesh>
+      {/* Lampe de banque */}
+      <group position={[0, 1.15, -d.hz + 0.45]}>
+        <mesh position={[0, 0.2, 0]}>
+          <cylinderGeometry args={[0.015, 0.02, 0.4, 8]} />
+          <meshStandardMaterial color="#b8893a" metalness={0.8} roughness={0.3} />
+        </mesh>
+        <mesh position={[0, 0.42, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.07, 0.07, 0.36, 16, 1, true]} />
+          <meshStandardMaterial color="#1f5132" roughness={0.4} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 0.39, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <planeGeometry args={[0.1, 0.32]} />
+          <meshBasicMaterial color="#ffe7b0" toneMapped={false} side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Portes vitrées d'entrée (décor, mur sud), dans un encadrement de laiton */
+function EntranceDoors() {
+  const z = LOBBY.south - 0.03;
+  return (
+    <group position={[0, 0, z]} rotation={[0, Math.PI, 0]}>
+      <mesh position={[0, 1.6, 0]}>
+        <planeGeometry args={[3.2, 3.2]} />
+        <meshPhysicalMaterial color="#cfe8ff" transparent opacity={0.35} roughness={0.05} metalness={0.1} />
+      </mesh>
+      {[-1.65, 0, 1.65].map((x) => (
+        <mesh key={x} position={[x, 1.6, 0.02]}>
+          <boxGeometry args={[0.08, 3.2, 0.04]} />
+          <meshStandardMaterial {...gold} />
+        </mesh>
+      ))}
+      <mesh position={[0, 3.24, 0.02]}>
+        <boxGeometry args={[3.38, 0.08, 0.04]} />
+        <meshStandardMaterial {...gold} />
+      </mesh>
+      {[-0.18, 0.18].map((x) => (
+        <mesh key={x} position={[x, 1.1, 0.06]}>
+          <boxGeometry args={[0.03, 0.6, 0.03]} />
+          <meshStandardMaterial {...gold} />
         </mesh>
       ))}
     </group>
@@ -44,43 +109,18 @@ function Plant({ position }: { position: [number, number, number] }) {
 
 export function Lobby() {
   const D = HALL.halfD;
-  const W = HALL.halfW;
+  const W = LOBBY.halfW;
+  const f = LOBBY_FURNITURE;
   const welcome = useMemo(
     () =>
       panelTexture({
         w: 1800,
         h: 520,
-        title: "Le Musée des Réussites de l'Humanité",
-        subtitle: "2006 – 2046 · Quarante ans de progrès, quatre étages, un toit sous les étoiles",
+        title: "Le Panthéon du Progrès",
+        subtitle: "2006 – 2046 · Quarante ans de progrès, quatre étages",
         titleSize: 104,
         lineSize: 46,
         align: "center",
-      }),
-    [],
-  );
-  const credits = useMemo(
-    () =>
-      panelTexture({
-        w: 1024,
-        h: 1200,
-        title: "Crédits",
-        subtitle: CREDITS.event,
-        lines: [
-          `## Équipe ${CREDITS.team}`,
-          ...CREDITS.members,
-          "",
-          "## Établissement",
-          CREDITS.university,
-          CREDITS.faculty,
-          CREDITS.school,
-          "",
-          "## Défis relevés",
-          ...CREDITS.challenges.map((c) => `· ${c}`),
-          "",
-          "E — ouvrir la fiche complète",
-        ],
-        titleSize: 84,
-        lineSize: 34,
       }),
     [],
   );
@@ -96,16 +136,15 @@ export function Lobby() {
           "Flèches — avancer, reculer, tourner",
           "Maj — courir · Souris — regarder",
           "E ou clic — interagir / lire une pancarte",
-          "C — parler à Chrono, la mascotte",
-          "P — mode Pingu (le pingouin prend la page)",
-          "Échap — menu, crédits, RESET",
+          "Espace — sauter",
+          "C — parler à Chrono, votre guide",
+          "Échap — menu, réglages, RESET",
           "",
           "## Règles du musée",
-          "L'ascenseur ne fait que monter jusqu'au Rooftop.",
-          "Une fois le toit atteint, il devient libre.",
+          "L'ascenseur monte d'un étage à chaque trajet.",
           "Chaque pancarte lue = +2 Jetons de Chronos.",
           "Misez-les à la Machine à Proba Chronologique.",
-          "Un musée cache toujours une salle…",
+          "Chaque étage a son jeu : trouvez-le !",
         ],
         titleSize: 84,
         lineSize: 34,
@@ -114,49 +153,33 @@ export function Lobby() {
   );
   useEffect(() => () => {
     welcome.dispose();
-    credits.dispose();
     controls.dispose();
-  }, [welcome, credits, controls]);
+  }, [welcome, controls]);
 
-  const lockup = useLogo("/logos/fges-edn.png", "Université Catholique de Lille — FGES · École du Numérique");
-  const ndi = useLogo("/logos/nuit-info-2026.png", "La Nuit de l'Info 2026");
-  const creditsData = useMemo(() => ({ kind: "credits" as const, label: "Voir les crédits" }), []);
+  const poster = useLogo("/logos/pantheon-du-progres-affiche.jpg", "Le Panthéon du Progrès");
   const controlsData = useMemo(() => ({ kind: "controls" as const, label: "Voir les commandes" }), []);
 
   return (
     <group>
-      {/* Enseigne d'accueil (mur nord, à gauche de l'ascenseur) */}
-      <mesh position={[-9.6, 3.9, -D + 0.03]}>
-        <planeGeometry args={[11, 3.18]} />
+      <RedCarpet />
+      {/* Enseigne d'accueil sur la façade de l'ascenseur, dans l'axe du tapis rouge */}
+      <mesh position={[0, 4.55, ELEVATOR.z2 + 0.02]}>
+        <planeGeometry args={[5.4, 1.56]} />
         <meshStandardMaterial map={welcome} roughness={0.9} />
       </mesh>
-      {/* Logos (mur nord, à droite de l'ascenseur) */}
-      <group position={[9.6, 3.9, -D + 0.03]}>
-        {lockup && (
-          <mesh position={[-1.2, 0, 0]}>
-            <planeGeometry args={[7.2, 1.92]} />
-            <meshStandardMaterial map={lockup} roughness={0.8} />
+      {/* Affiche du Panthéon (mur nord, à droite de l'ascenseur) */}
+      {poster && (
+        <group position={[5.9, 3.4, -D + 0.03]}>
+          <mesh position={[0, 0, -0.01]}>
+            <planeGeometry args={[2.95, 2.95]} />
+            <meshStandardMaterial {...gold} />
           </mesh>
-        )}
-        {ndi && (
-          <mesh position={[4.3, 0, 0]}>
-            <planeGeometry args={[2.1, 2.1]} />
-            <meshStandardMaterial map={ndi} roughness={0.8} />
+          <mesh>
+            <planeGeometry args={[2.75, 2.75]} />
+            <meshStandardMaterial map={poster} roughness={0.8} />
           </mesh>
-        )}
-      </group>
-      {/* Panneau des crédits (mur ouest) */}
-      <Interactive data={creditsData} position={[-W + 0.03, 2.7, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <mesh>
-          <planeGeometry args={[3.6, 4.22]} />
-          <meshStandardMaterial map={credits} roughness={0.9} />
-        </mesh>
-        <mesh position={[0, 0, -0.02]}>
-          <planeGeometry args={[3.8, 4.42]} />
-          <meshStandardMaterial {...gold} />
-        </mesh>
-      </Interactive>
-      <Spot position={[-W + 3, 5.7, 0]} target={[-W, 2.7, 0]} intensity={22} />
+        </group>
+      )}
       {/* Panneau des commandes (mur est) */}
       <Interactive data={controlsData} position={[W - 0.03, 2.7, 0]} rotation={[0, -Math.PI / 2, 0]}>
         <mesh>
@@ -169,33 +192,27 @@ export function Lobby() {
         </mesh>
       </Interactive>
       <Spot position={[W - 3, 5.7, 0]} target={[W, 2.7, 0]} intensity={22} />
-      {/* Banque d'accueil */}
-      <group position={[8, 0, -8]}>
-        <mesh position={[0, 0.55, 0]}>
-          <boxGeometry args={[4.4, 1.1, 1.4]} />
-          <meshStandardMaterial color="#fbfbf9" roughness={0.4} />
-        </mesh>
-        <mesh position={[0, 1.12, 0]}>
-          <boxGeometry args={[4.5, 0.05, 1.5]} />
-          <meshStandardMaterial color="#b8893a" metalness={0.8} roughness={0.3} />
-        </mesh>
-      </group>
-      {/* Médaillon au sol */}
-      <mesh position={[0, 0.005, 8]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.2, 2.4, 64]} />
-        <meshStandardMaterial color="#c8a24a" metalness={0.8} roughness={0.3} />
-      </mesh>
-      <Plant position={[-13.5, 0, 19.5]} />
-      <Plant position={[13.5, 0, 19.5]} />
-      <Plant position={[-13.5, 0, -19.5]} />
-      <Plant position={[13.5, 0, -19.5]} />
-      <Bench position={[-6, 0, 10]} />
-      <Bench position={[6, 0, 10]} />
-      {/* Portes vitrées d'entrée (décor, mur sud) */}
-      <mesh position={[0, 1.6, D - 0.03]}>
-        <planeGeometry args={[4, 3.2]} />
-        <meshPhysicalMaterial color="#cfe8ff" transparent opacity={0.35} roughness={0.05} metalness={0.1} />
-      </mesh>
+      <ReceptionDesk />
+      {f.benches.map((b) => (
+        <Bench key={`${b.x}${b.z}`} position={[b.x, 0, b.z]} rotation={Math.PI / 2} />
+      ))}
+      {f.planters.map((p) => (
+        <ShrubPlanter key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
+      ))}
+      {f.pots.map((p) => (
+        <Plant key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
+      ))}
+      {f.trees.map((p) => (
+        <PottedTree key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
+      ))}
+      {/* Appliques murales (murs ouest et est) */}
+      {f.sconcesZ.map((z) => (
+        <group key={z}>
+          <WallSconce position={[-W + 0.02, 2.9, z]} facing={Math.PI / 2} />
+          <WallSconce position={[W - 0.02, 2.9, z]} facing={-Math.PI / 2} />
+        </group>
+      ))}
+      <EntranceDoors />
     </group>
   );
 }

@@ -47,8 +47,17 @@ export interface CasinoOffer {
 
 export const MAX_STAKE = 25;
 
+/**
+ * Dernier étage dont le croupier peut parler. Règle de parcours : rien ne doit
+ * dévoiler les étages pas encore visités (ni le toit) avant la fin de la visite.
+ */
+function visibleFloorOf(v: { maxFloor: number; rooftopReached: boolean }, floor = 0): number {
+  if (v.rooftopReached) return 4;
+  return Math.min(4, Math.max(1, v.maxFloor, floor));
+}
+
 export const EASTER_EGG_HINTS = [
-  "Indice I/III — Tout musée garde une pièce qu'il ne montre pas. Celle-ci se cache au-dessus de l'an 2026…",
+  "Indice I/III — Tout musée garde une pièce qu'il ne montre pas. Celle-ci s'est déverrouillée au-dessus de l'an 2026…",
   "Indice II/III — Au 3e étage, la machine qui monte cache quelque chose dans son dos.",
   "Indice III/III — À droite des portes de l'ascenseur du 3e étage, un panneau marqué d'un sablier sonne creux. Approche-toi et appuie sur E.",
 ];
@@ -125,8 +134,8 @@ function quizDraft(pool: Exhibit[], viewed: Set<string>, maxFloor: number): Draf
       note,
     };
   }
-  // Variante B : quelle réussite date de telle année ?
-  const others = shuffle(EXHIBITS.filter((e) => e.year !== target.year)).slice(0, 3);
+  // Variante B : quelle réussite date de telle année ? (leurres pris parmi les étages visibles)
+  const others = shuffle(pool.filter((e) => e.year !== target.year)).slice(0, 3);
   const options = shuffle([target, ...others]);
   return {
     kind: "quiz",
@@ -140,12 +149,14 @@ function quizDraft(pool: Exhibit[], viewed: Set<string>, maxFloor: number): Draf
   };
 }
 
-function predictionDraft(floor: number, viewed: Set<string>): Draft {
-  // Au-delà de l'étage 2, le pari porte au moins sur une œuvre d'anticipation
-  const pool = floor >= 3 ? EXHIBITS : EXHIBITS.filter((e) => !e.speculative);
-  let a = pick(pool);
-  let b = pick(EXHIBITS.filter((e) => e.year !== a.year));
-  if (floor >= 3 && !a.speculative && !b.speculative) b = pick(EXHIBITS.filter((e) => e.speculative && e.year !== a.year));
+function predictionDraft(floor: number, viewed: Set<string>, visible: Exhibit[]): Draft {
+  // Au-delà de l'étage 2, le pari porte au moins sur une œuvre d'anticipation.
+  // Toutes les œuvres proposées appartiennent aux étages déjà ouverts au visiteur.
+  const pool = floor >= 3 ? visible : visible.filter((e) => !e.speculative);
+  let a = pick(pool.length ? pool : visible);
+  let b = pick(visible.filter((e) => e.year !== a.year));
+  const spec = visible.filter((e) => e.speculative && e.year !== a.year);
+  if (floor >= 3 && !a.speculative && !b.speculative && spec.length) b = pick(spec);
   if (Math.random() < 0.5) [a, b] = [b, a];
   const gap = Math.abs(a.year - b.year);
   let base = gap <= 1 ? 2.4 : gap <= 3 ? 1.9 : 1.5;
@@ -165,13 +176,17 @@ function predictionDraft(floor: number, viewed: Set<string>): Draft {
   };
 }
 
-function rouletteDraft(viewed: Set<string>): Draft {
+function rouletteDraft(viewed: Set<string>, visibleFloor: number): Draft {
   // Plus une époque est inexplorée, plus son secteur est large : le croupier
-  // t'oriente vers ce que tu n'as pas encore vu.
-  const sectors = ([1, 2, 3, 4] as const).map((f) => {
-    const unseen = EXHIBITS.filter((e) => e.floor === f && !viewed.has(e.id)).length;
-    return { label: `${FLOORS[f].era} (${FLOORS[f].short})`, weight: 2 + unseen };
-  });
+  // t'oriente vers ce que tu n'as pas encore vu. Les étages pas encore visités
+  // sont regroupés dans un secteur mystère (aucun spoiler sur la suite).
+  const sectors = ([1, 2, 3, 4] as const)
+    .filter((f) => f <= visibleFloor)
+    .map((f) => {
+      const unseen = EXHIBITS.filter((e) => e.floor === f && !viewed.has(e.id)).length;
+      return { label: `${FLOORS[f].era} (${FLOORS[f].short})`, weight: 2 + unseen };
+    });
+  if (visibleFloor < 4) sectors.push({ label: "✦ Époque inexplorée", weight: 2 + 2 * (4 - visibleFloor) });
   sectors.push({ label: "✦ 2046 — Jackpot", weight: 0.8 });
   const total = sectors.reduce((s, x) => s + x.weight, 0);
   const odds = sectors.map((s) => Math.max(1.2, round1((0.95 * total) / s.weight)));
@@ -205,9 +220,10 @@ export async function createOffer(visitorId: string, floor: number): Promise<Cas
   const state = toState(v);
   const viewed = new Set(state.viewed);
   const maxFloor = Math.max(1, state.maxFloor);
-  const pool = EXHIBITS.filter((e) => e.floor <= Math.min(4, Math.max(maxFloor, floor || 1)));
+  const visibleFloor = visibleFloorOf(state, floor);
+  const pool = EXHIBITS.filter((e) => e.floor <= visibleFloor);
 
-  const drafts = [quizDraft(pool, viewed, maxFloor), predictionDraft(floor, viewed), rouletteDraft(viewed)];
+  const drafts = [quizDraft(pool, viewed, maxFloor), predictionDraft(floor, viewed, pool), rouletteDraft(viewed, visibleFloor)];
 
   await prisma.casinoBet.deleteMany({ where: { visitorId, status: "offered" } });
   const challenges: Challenge[] = [];
@@ -240,7 +256,7 @@ export async function createOffer(visitorId: string, floor: number): Promise<Cas
   if (aiEnabled()) {
     const titles = state.viewed.map((id) => EXHIBIT_BY_ID[id]?.title).filter(Boolean).join(" ; ") || "aucune";
     const ai = await askClaude(
-      "Tu es le croupier d'un casino rétro-futuriste installé dans un musée des réussites de l'humanité (2006-2046). " +
+      "Tu es le croupier d'un casino rétro-futuriste installé au Panthéon du Progrès, un musée des réussites de l'humanité (2006-2046). " +
         "Les mises sont des Jetons de Chronos sans valeur réelle. Réponds en français, 2 phrases maximum, ton élégant et taquin, " +
         "en t'appuyant sur le parcours du visiteur. N'invente aucune règle, aucun chiffre et ne donne aucune réponse aux défis.",
       `Étage actuel : ${floor}. Jetons : ${state.tokens}. Œuvres consultées (${state.viewed.length}/${EXHIBITS.length}) : ${titles}.`,
@@ -298,8 +314,11 @@ export async function placeBet(visitorId: string, betId: number, choice: number,
   let reward: BetResult["reward"] = null;
   let hintLevel = v.hintLevel;
   if (won) {
-    const locked = EXHIBITS.filter((e) => !unlocked.includes(e.id));
-    const wantHint = !v.secretFound && hintLevel < EASTER_EGG_HINTS.length && (Math.random() < 0.5 || locked.length === 0);
+    // Anecdotes : uniquement des étages déjà ouverts. Indices : seulement une fois
+    // la visite terminée (avant, la salle cachée n'existe pas encore).
+    const visibleFloor = visibleFloorOf(v);
+    const locked = EXHIBITS.filter((e) => e.floor <= visibleFloor && !unlocked.includes(e.id));
+    const wantHint = v.rooftopReached && !v.secretFound && hintLevel < EASTER_EGG_HINTS.length && (Math.random() < 0.5 || locked.length === 0);
     if (wantHint) {
       hintLevel += 1;
       reward = { type: "hint", level: hintLevel, text: EASTER_EGG_HINTS[hintLevel - 1] };

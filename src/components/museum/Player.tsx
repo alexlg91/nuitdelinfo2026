@@ -3,6 +3,7 @@
  * Contrôleur à la première personne :
  *  - PointerLock + souris (ou « glisser pour regarder » si le verrouillage est indisponible)
  *  - ZQSD / WASD (touches physiques, donc AZERTY et QWERTY), flèches (avancer / tourner), Maj pour courir
+ *  - Espace pour sauter (gravité, pas de double saut ; les collisions restent celles du plan XZ)
  *  - collisions strictes cercle/boîtes, portes d'ascenseur fermées pendant les trajets
  *  - visée (raycast) des objets interactifs, touche E / clic
  *  - déclenchement de l'ascenseur et détection de la salle secrète
@@ -28,6 +29,9 @@ const PITCH_LIMIT = 1.35;
 const REACH = 4.6;
 const ELEVATOR_DWELL = 0.45;
 const SECRET_ROOM_Z = -26.2;
+/** Saut : impulsion verticale et gravité (≈ 0,6 m de hauteur, 0,6 s en l'air) */
+const JUMP_SPEED = 4.2;
+const GRAVITY = 14;
 
 const MOVE_CODES = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"]);
 
@@ -78,6 +82,8 @@ export function Player() {
       player.z = t.z;
       player.yaw = t.yaw;
       player.pitch = Math.max(-0.5, Math.min(0.5, player.pitch));
+      player.y = 0;
+      player.vy = 0;
       vel.current = { x: 0, z: 0 };
       dwell.current = 0;
     };
@@ -98,6 +104,15 @@ export function Player() {
         keys.current.add(e.code);
         if (e.code.startsWith("Arrow")) e.preventDefault();
         st.touch();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        // Un bouton resté focalisé ne doit pas être « cliqué » par la barre d'espace
+        const focused = document.activeElement as HTMLElement | null;
+        if (focused && focused !== document.body && focused.tagName !== "CANVAS") focused.blur();
+        if (!e.repeat && player.y <= 0.001 && player.vy <= 0) {
+          player.vy = JUMP_SPEED;
+          st.touch();
+        }
       } else if (e.code === "KeyE" || e.code === "Enter") {
         if (st.hover && !e.repeat) {
           e.preventDefault();
@@ -147,6 +162,7 @@ export function Player() {
       if (isPointerLocked(canvas)) sens = MOUSE_SENS;
       else if (dragging && e.target === canvas) sens = DRAG_SENS;
       if (!sens) return;
+      sens *= player.lookScale;
       player.yaw -= e.movementX * sens;
       player.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, player.pitch - e.movementY * sens));
       st.touch();
@@ -232,10 +248,21 @@ export function Player() {
     player.x = pos.x;
     player.z = pos.z;
 
+    // ── Saut (vertical uniquement) ──
+    if (player.y > 0 || player.vy > 0) {
+      player.vy -= GRAVITY * dt;
+      player.y += player.vy * dt;
+      if (player.y <= 0) {
+        player.y = 0;
+        player.vy = 0;
+      }
+    }
+    const grounded = player.y === 0;
+
     // ── Caméra ──
-    if (!reducedMotion) bob.current += dt * player.speed * 2.1;
-    const bobY = reducedMotion ? 0 : Math.sin(bob.current) * 0.035 * Math.min(1, player.speed / WALK);
-    camera.position.set(player.x, EYE_HEIGHT + bobY, player.z);
+    if (!reducedMotion && grounded) bob.current += dt * player.speed * 2.1;
+    const bobY = reducedMotion || !grounded ? 0 : Math.sin(bob.current) * 0.035 * Math.min(1, player.speed / WALK);
+    camera.position.set(player.x, EYE_HEIGHT + player.y + bobY, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
 
     // ── Visée des objets interactifs (une image sur deux) ──

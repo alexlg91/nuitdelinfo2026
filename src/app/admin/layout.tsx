@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Administration · Journal des erreurs — Musée des Réussites",
+  title: "Administration · Journal des erreurs — Le Panthéon du Progrès",
   robots: { index: false, follow: false },
 };
 

@@ -1,4 +1,4 @@
-# Le Musée des Réussites de l'Humanité (2006–2046)
+# Le Panthéon du Progrès (2006–2046)
 
 Projet de l'équipe M1 Cyber pour La Nuit de l'Info 2026.
 Université Catholique de Lille, Faculté de Gestion, Économie & Sciences (FGES), École du Numérique (EDN).

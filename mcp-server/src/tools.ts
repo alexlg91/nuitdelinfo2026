@@ -68,7 +68,7 @@ export function registerTools(server: McpServer) {
     "get_museum_exhibits",
     {
       title: "Lister les œuvres du musée",
-      description: `Liste les 29 œuvres du Musée des Réussites de l'Humanité (2006–2046), avec filtres.
+      description: `Liste les 29 œuvres du Panthéon du Progrès (2006–2046), avec filtres.
 
 Étages : 1 = 2006–2016 (classique), 2 = 2017–2026 (écrans), 3 = 2027–2036 (lévitation), 4 = 2037–2046 (hologrammes).
 Les œuvres des étages 3 et 4 sont des projections (speculative = true).

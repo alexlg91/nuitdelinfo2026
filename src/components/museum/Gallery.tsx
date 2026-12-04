@@ -1,11 +1,19 @@
 "use client";
-/** Galerie d'un étage : place chaque œuvre, sa pancarte uniforme et son spot. */
+/**
+ * Galerie d'un étage : place chaque œuvre, sa pancarte uniforme et son spot.
+ * Chaque œuvre a son propre spot à cône net et son halo au sol ; les œuvres clés ont en
+ * plus un faisceau volumétrique. Effets d'étage : poussière dans la lumière (étage 1),
+ * étincelles autour des objets en lévitation (étage 3).
+ */
 import { useEffect, useMemo, type ComponentType } from "react";
+import { Sparkles } from "@react-three/drei";
 import { exhibitsOnFloor, type Exhibit } from "@/lib/exhibits";
 import { FLOORS, type FloorId } from "@/lib/floors";
 import { slotFor } from "@/lib/layout";
 import { useMuseum } from "@/store/museum";
 import { Interactive, Spot } from "./common";
+import { useGfx } from "./graphics";
+import { DustMotes, FloorHalos, LightCones, type Beam, type V3 } from "./LightFX";
 import { plaqueTexture } from "./textures";
 import { Crispr2012, Higgs2012, IPhone2007, ISS2011, Ligo2016, Obama2008, Paris2015 } from "./models/Floor1Models";
 import { GenAI2022, Jwst2021, Malaria2024, MarsRovers2019, Neuralink2020, SpinalBridge2023, Transformer2017, WorldCup2018 } from "./models/Floor2Models";
@@ -81,13 +89,57 @@ function Plaque({ exhibit }: { exhibit: Exhibit }) {
   );
 }
 
+/** Œuvres clés : faisceau volumétrique visible (deux par étage) */
+const KEY_WORKS = new Set([
+  "iphone-2007",
+  "higgs-2012",
+  "jwst-2021",
+  "genai-2022",
+  "asi-2028",
+  "iter-2032",
+  "teleport-2037",
+  "fusion-world-2039",
+]);
+
+/** Spot de chaque étage : intensité, teinte, opacité du halo au sol */
+const LIGHTING: Record<number, { intensity: number; color: string; halo: number }> = {
+  1: { intensity: 44, color: "#ffe6c2", halo: 0.1 },
+  2: { intensity: 40, color: "#fff4e6", halo: 0.08 },
+  3: { intensity: 34, color: "#e9e2ff", halo: 0.16 },
+  4: { intensity: 28, color: "#cfefff", halo: 0.2 },
+};
+
+/** Angle du cône (rad) : serré pour un bord net ; rayon au sol ≈ 2,2 m autour du socle */
+const SPOT_ANGLE = 0.36;
+const SPOT_HEIGHT = 5.75;
+
 export function Gallery({ floor }: { floor: FloorId }) {
-  const list = exhibitsOnFloor(floor);
-  const spotIntensity = floor === 4 ? 14 : floor === 3 ? 22 : 30;
+  const gfx = useGfx();
+  const list = useMemo(() => exhibitsOnFloor(floor), [floor]);
+  const light = LIGHTING[floor] ?? LIGHTING[1];
+  const accent = FLOORS[floor].accent;
+  // Lampe légèrement décalée vers l'allée pour éclairer la face visible de l'œuvre
+  const beams = useMemo(
+    () =>
+      list.map((ex, i) => {
+        const slot = slotFor(i);
+        const dir = slot.side === "west" ? 1 : -1;
+        const lamp: V3 = [slot.x + dir * 1.4, SPOT_HEIGHT, slot.z];
+        const target: V3 = [slot.x, 0.9, slot.z];
+        // Prolongement de l'axe lampe → cible jusqu'au sol (centre du halo)
+        const t = lamp[1] / (lamp[1] - target[1]);
+        const onFloor: V3 = [lamp[0] + (target[0] - lamp[0]) * t, 0, lamp[2] + (target[2] - lamp[2]) * t];
+        const beam: Beam = { light: lamp, floor: onFloor, radius: Math.tan(SPOT_ANGLE) * lamp[1] * 0.92 };
+        return { id: ex.id, slot, target, beam, key: KEY_WORKS.has(ex.id) };
+      }),
+    [list],
+  );
+  const allBeams = useMemo(() => beams.map((b) => b.beam), [beams]);
+  const keyBeams = useMemo(() => beams.filter((b) => b.key).map((b) => b.beam), [beams]);
   return (
     <group>
       {list.map((ex, i) => {
-        const slot = slotFor(i);
+        const { slot, target, beam } = beams[i];
         const Model = MODELS[ex.id];
         const toCenter = slot.side === "west" ? Math.PI / 2 : -Math.PI / 2;
         return (
@@ -98,10 +150,18 @@ export function Gallery({ floor }: { floor: FloorId }) {
             <group position={[slot.plaque.x, 0, slot.plaque.z]} rotation={[0, slot.plaque.rotY, 0]}>
               <Plaque exhibit={ex} />
             </group>
-            <Spot position={[slot.x + (slot.side === "west" ? 2.5 : -2.5), 5.7, slot.z]} target={[slot.x, 1.2, slot.z]} intensity={spotIntensity} />
+            <Spot position={beam.light} target={target} intensity={light.intensity} color={light.color} angle={SPOT_ANGLE} penumbra={0.18} />
           </group>
         );
       })}
+      <FloorHalos beams={allBeams} color={light.color} opacity={light.halo} />
+      {gfx.volumetric && keyBeams.length > 0 && <LightCones beams={keyBeams} color={light.color} opacity={floor >= 3 ? 0.13 : 0.09} />}
+      {floor === 1 && gfx.particles && <DustMotes beams={allBeams} motion={gfx.motion} />}
+      {floor === 3 &&
+        gfx.particles &&
+        beams.map(({ id, slot }) => (
+          <Sparkles key={id} position={[slot.x, 1.9, slot.z]} count={26} scale={[2.4, 2.2, 2.4]} size={2.6} speed={gfx.motion ? 0.35 : 0} opacity={0.85} color={accent} noise={1} />
+        ))}
     </group>
   );
 }

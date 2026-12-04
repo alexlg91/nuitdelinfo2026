@@ -64,6 +64,23 @@ export function describeLocation(ex: Exhibit): string {
   return `Étage ${ex.floor}, ${sideTxt}, ${depth} (œuvre n°${idx + 1})`;
 }
 
+/**
+ * Hall d'accueil (RDC), plus compact que les galeries : 16 m de large au lieu de 32,
+ * mur d'entrée ramené de z = 22 à z = 19. Le mur nord (et donc l'ascenseur) ne bouge
+ * pas, et le point d'apparition du store (LOBBY_SPAWN, z = 16) reste dans le hall.
+ */
+export const LOBBY = { halfW: 8, south: 19 } as const;
+
+/** Limites intérieures d'un niveau (le hall est plus petit que les étages) */
+export function floorBounds(floor: number) {
+  return floor === 0
+    ? { halfW: LOBBY.halfW, north: -HALL.halfD, south: LOBBY.south }
+    : { halfW: HALL.halfW, north: -HALL.halfD, south: HALL.halfD };
+}
+
+/** Tapis rouge du hall : de la porte d'entrée aux portes de l'ascenseur */
+export const CARPET = { halfW: 1.3, z1: -16.5, z2: 19 } as const;
+
 /** Positions fixes du mobilier */
 export const CASINO_POS = { x: 0, z: 2 } as const;
 export const ARCADE_POS = { x: -5.5, z: 19.2 } as const;

@@ -1,16 +1,19 @@
 "use client";
 /**
  * Easter Egg — « La Salle des Dérives » (étage 3, derrière l'ascenseur).
- * Un panneau discret marqué d'un sablier s'ouvre (touche E) sur une pièce sombre
- * tapissée de Unes de journaux dystopiques.
+ * Un panneau discret marqué d'un sablier s'ouvre (touche E) sur une pièce sombre aux
+ * murs entièrement tapissés d'articles ; les Unes dystopiques s'animent en photo N&B.
+ * Plus de panneau explicatif : une petite lampe veille au-dessus de l'entrée.
  */
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { HALL, SECRET } from "@/lib/layout";
 import { useMuseum } from "@/store/museum";
+import { THEME } from "./Building";
 import { Interactive } from "./common";
-import { canvasTexture, newspaperTexture, panelTexture, SERIF } from "./textures";
+import { DoorLamp, MagicPhotos, PHOTO_KIND, WallCollage, type PhotoItem } from "./DerivesDecor";
+import { canvasTexture, newspaperTexture, SERIF } from "./textures";
 
 export const DERIVES = [
   { paper: "LE TEMPS DES DÉRIVES", date: "Mardi 14 mai 2041", headline: "Krach énergétique malgré ITER : la fusion sature le réseau" },
@@ -26,6 +29,11 @@ export const DERIVES = [
   { paper: "L'OUVRIER AUGMENTÉ", date: "Lundi 6 mai 2030", headline: "Exosquelettes obligatoires : la semaine de 70 heures est de retour" },
   { paper: "MARS EXPRESS", date: "Vendredi 15 décembre 2034", headline: "Le premier homme sur Mars refuse de rentrer et fonde un paradis fiscal" },
 ];
+
+/** Une ajoutée (Lot 4) : clin d'œil à la fin de la Nuit de l'Info, à 8 h du matin */
+const LAPTOPS = { paper: "LE DERNIER MOT", date: "Vendredi 4 décembre 2026 — 8 h du matin", headline: "Fermez vos laptops" };
+/** Mur sud de la salle, à gauche de la porte, face à l'intérieur */
+const LAPTOPS_SPOT = { p: [1.6, 2.05, SECRET.room.z2 - 0.02] as [number, number, number], ry: Math.PI, rz: 0, scale: 1.2 };
 
 function SecretPanel() {
   const open = useMuseum((s) => s.secretOpen);
@@ -92,30 +100,37 @@ function Flicker() {
   return <pointLight ref={light} position={[(r.x1 + r.x2) / 2, 3.4, (r.z1 + r.z2) / 2]} color="#ff3b30" distance={22} decay={1.3} intensity={6} />;
 }
 
+/**
+ * Tant que la visite (étages 1 à 4) n'est pas terminée, la salle n'existe pas :
+ * l'emplacement du panneau est un mur ordinaire, non interactif (la boîte de
+ * collision SECRET_PANEL_BOX reste en place, comme avant l'ouverture).
+ */
+function SealedWall() {
+  const cx = (SECRET.panel.x1 + SECRET.panel.x2) / 2;
+  const w = SECRET.panel.x2 - SECRET.panel.x1;
+  return (
+    <mesh position={[cx, HALL.height / 2, -HALL.halfD - 0.2]}>
+      <boxGeometry args={[w, HALL.height, 0.4]} />
+      <meshStandardMaterial color={THEME[3].wall} roughness={0.85} />
+    </mesh>
+  );
+}
+
+/** La salle se déverrouille à la fin de la visite (arrivée sur le toit après l'étage 4) */
 export function SecretRoom() {
+  const unlocked = useMuseum((s) => s.rooftopReached);
+  return unlocked ? <UnlockedSecretRoom /> : <SealedWall />;
+}
+
+function UnlockedSecretRoom() {
   const r = SECRET.room;
   const c = SECRET.corridor;
   const papers = useMemo(() => DERIVES.map((d, i) => newspaperTexture(d.paper, d.date, d.headline, 1000 + i * 77)), []);
-  const sign = useMemo(
-    () =>
-      panelTexture({
-        w: 1400,
-        h: 360,
-        bg: "#120d0e",
-        fg: "#f3e7e7",
-        accent: "#ff3b30",
-        title: "LA SALLE DES DÉRIVES",
-        subtitle: "Ce que le musée ne montre pas. Chaque réussite a son revers.",
-        titleSize: 90,
-        lineSize: 40,
-        align: "center",
-      }),
-    [],
-  );
+  const laptops = useMemo(() => newspaperTexture(LAPTOPS.paper, LAPTOPS.date, LAPTOPS.headline, 2026), []);
   useEffect(() => () => {
     papers.forEach((p) => p.dispose());
-    sign.dispose();
-  }, [papers, sign]);
+    laptops.dispose();
+  }, [papers, laptops]);
 
   // Répartition des Unes sur les murs nord, ouest et est
   const placements = useMemo(() => {
@@ -127,9 +142,20 @@ export function SecretRoom() {
     return out;
   }, [r]);
 
+  // Photos animées posées sur l'encart noir de chaque Une (articles d'origine inchangés)
+  const photos = useMemo<PhotoItem[]>(
+    () => [
+      ...DERIVES.map((d, i) => ({ headline: d.headline, kind: i, ...placements[i] })),
+      { headline: LAPTOPS.headline, kind: PHOTO_KIND.laptop, ...LAPTOPS_SPOT },
+    ],
+    [placements],
+  );
+
   return (
     <group>
       <SecretPanel />
+      <DoorLamp />
+      <WallCollage />
       {/* Sols et plafonds du couloir et de la salle */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(c.x1 + c.x2) / 2, 0.001, (c.z1 + c.z2) / 2 - 0.2]}>
         <planeGeometry args={[c.x2 - c.x1, c.z2 - c.z1 + 0.6]} />
@@ -149,10 +175,12 @@ export function SecretRoom() {
           <meshStandardMaterial map={tex} roughness={0.95} />
         </mesh>
       ))}
-      <mesh position={[(r.x1 + r.x2) / 2, 3.45, r.z1 + 0.03]}>
-        <planeGeometry args={[5.6, 1.44]} />
-        <meshBasicMaterial map={sign} toneMapped={false} />
+      {/* « Fermez vos laptops » : sur le mur de la porte, on le découvre en repartant */}
+      <mesh position={LAPTOPS_SPOT.p} rotation={[0, LAPTOPS_SPOT.ry, LAPTOPS_SPOT.rz]}>
+        <planeGeometry args={[1.5 * LAPTOPS_SPOT.scale, 2.0 * LAPTOPS_SPOT.scale]} />
+        <meshStandardMaterial map={laptops} roughness={0.95} />
       </mesh>
+      <MagicPhotos items={photos} />
       {/* Ampoule nue */}
       <mesh position={[(r.x1 + r.x2) / 2, 3.6, (r.z1 + r.z2) / 2]}>
         <sphereGeometry args={[0.08, 16, 16]} />

@@ -8,7 +8,7 @@
 import { useEffect } from "react";
 import { FLOORS, isFloorId, type FloorId } from "@/lib/floors";
 import { getExhibit } from "@/lib/exhibits";
-import { greetingFor, ROOFTOP_THANKS } from "@/lib/mascot-brain";
+import { greetingFor, ROOFTOP_THANKS, SECRET_UNLOCKED } from "@/lib/mascot-brain";
 import { apiGet, apiPost } from "@/lib/client/api";
 import { ambient } from "@/lib/client/audio";
 import { useMuseum, type ServerVisitorState } from "@/store/museum";
@@ -107,7 +107,7 @@ export function useMuseumSync() {
     return useMuseum.subscribe((s, prev) => {
       if (s.started && !prev.started) {
         ambient.setMood(String(s.floor));
-        s.say(greetingFor(s.floor), "info", true);
+        s.say(greetingFor(s.floor, s), "info", true);
         return;
       }
       if (!s.started) {
@@ -120,11 +120,18 @@ export function useMuseumSync() {
         ambient.setMood(String(s.floor));
         const info = FLOORS[s.floor];
         s.toast(`${info.name} — ${info.era}`, "info");
-        s.say(greetingFor(s.floor), "info", true);
-        if (s.floor === 5) {
+        // Progression *avant* l'arrivée : distingue la découverte du toit d'un simple retour
+        s.say(greetingFor(s.floor, { rooftopReached: prev.rooftopReached, secretFound: s.secretFound }), "info", true);
+        if (s.floor === 5 && !prev.rooftopReached) {
+          // Fin de la visite : remerciements puis annonce de la salle déverrouillée (étage 3)
           window.setTimeout(() => {
-            useMuseum.getState().say(ROOFTOP_THANKS, "event", true);
+            const st = useMuseum.getState();
+            st.say(ROOFTOP_THANKS, "event", true);
             ambient.win();
+            if (!st.secretFound) {
+              st.say(SECRET_UNLOCKED, "event", true);
+              st.toast("🔓 Une salle s'est déverrouillée à l'étage 3", "success");
+            }
           }, 6500);
         }
       }

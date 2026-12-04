@@ -3,7 +3,7 @@
  * Collisions 2D (plan XZ) entre un cercle (le joueur) et des boîtes alignées.
  */
 import { exhibitsOnFloor } from "@/lib/exhibits";
-import { ARCADE_POS, BENCH_POS, CASINO_POS, ELEVATOR, HALL, SECRET, slotFor } from "@/lib/layout";
+import { ARCADE_POS, BENCH_POS, CASINO_POS, ELEVATOR, HALL, SECRET, floorBounds, slotFor } from "@/lib/layout";
 
 export interface Box {
   x1: number;
@@ -19,7 +19,7 @@ export interface WallBox extends Box {
 }
 
 const T = 0.4; // épaisseur des murs extérieurs
-const { halfW: W, halfD: D, height: H } = HALL;
+const { halfD: D, height: H } = HALL;
 
 export const DOOR_BOX: Box = { x1: -ELEVATOR.doorHalf, x2: ELEVATOR.doorHalf, z1: ELEVATOR.z2 - 0.3, z2: ELEVATOR.z2 };
 export const SECRET_PANEL_BOX: Box = { x1: SECRET.panel.x1, x2: SECRET.panel.x2, z1: -D - T, z2: -D };
@@ -39,10 +39,12 @@ export function buildWalls(floor: number): WallBox[] {
   const rooftop = floor === 5;
   const h = rooftop ? 1.1 : H;
   const tone: WallBox["tone"] = rooftop ? "parapet" : "wall";
+  // Le hall (RDC) est plus compact : murs est/ouest et mur d'entrée rapprochés
+  const { halfW: W, south: S } = floorBounds(floor);
   const walls: WallBox[] = [
-    { x1: -W - T, x2: W + T, z1: D, z2: D + T, h, tone },
-    { x1: -W - T, x2: -W, z1: -D - T, z2: D + T, h, tone },
-    { x1: W, x2: W + T, z1: -D - T, z2: D + T, h, tone },
+    { x1: -W - T, x2: W + T, z1: S, z2: S + T, h, tone },
+    { x1: -W - T, x2: -W, z1: -D - T, z2: S + T, h, tone },
+    { x1: W, x2: W + T, z1: -D - T, z2: S + T, h, tone },
   ];
   if (floor === 3) {
     walls.push({ x1: -W - T, x2: SECRET.panel.x1, z1: -D - T, z2: -D, h, tone });
@@ -71,6 +73,42 @@ function around(x: number, z: number, hx: number, hz: number): Box {
   return { x1: x - hx, x2: x + hx, z1: z - hz, z2: z + hz };
 }
 
+/**
+ * Mobilier du hall : positions partagées entre le rendu (Lobby.tsx) et les collisions.
+ * Bancs et jardinières sont orientés le long de l'axe z (parallèles au tapis rouge).
+ */
+export const LOBBY_FURNITURE = {
+  desk: { x: -5.4, z: 8, hx: 0.55, hz: 1.8 },
+  benches: [
+    { x: 5.8, z: -6 },
+    { x: -5.8, z: -6 },
+    { x: 5.8, z: 10 },
+  ],
+  planters: [
+    { x: -2.75, z: 12 },
+    { x: 2.75, z: 12 },
+    { x: -2.75, z: -6 },
+    { x: 2.75, z: -6 },
+  ],
+  pots: [
+    { x: -7, z: 18 },
+    { x: 7, z: 18 },
+  ],
+  /** Encadrent les portes de l'ascenseur, devant la façade de la cage */
+  trees: [
+    { x: -3.9, z: -15.4 },
+    { x: 3.9, z: -15.4 },
+  ],
+  /** Appliques murales (murs est et ouest) */
+  sconcesZ: [-14, -5, 5, 14],
+} as const;
+
+/** Plantes d'angle des galeries (décor léger, près du mur d'entrée) */
+export const GALLERY_PLANTS = [
+  { x: -14.6, z: 20.6 },
+  { x: 14.6, z: 20.6 },
+] as const;
+
 /** Mobilier propre à chaque niveau (socles, pancartes, casino, borne d'arcade…) */
 export function buildFurniture(floor: number): Box[] {
   const boxes: Box[] = [];
@@ -81,15 +119,18 @@ export function buildFurniture(floor: number): Box[] {
       boxes.push(around(s.plaque.x, s.plaque.z, 0.3, 0.38));
     });
     boxes.push(around(BENCH_POS.x, BENCH_POS.z, 1.3, 0.35));
-  }
-  if (floor <= 4) {
+    // Casino et poste de jeu de l'étage (plus de borne ni de croupier dans le hall)
     boxes.push(around(CASINO_POS.x, CASINO_POS.z, 2.0, 1.4));
     boxes.push(around(ARCADE_POS.x, ARCADE_POS.z, 0.6, 0.55));
+    GALLERY_PLANTS.forEach((p) => boxes.push(around(p.x, p.z, 0.45, 0.45)));
   }
   if (floor === 0) {
-    boxes.push(around(8, -8, 2.2, 0.8)); // banque d'accueil
-    boxes.push(around(-13.5, 19.5, 0.7, 0.7), around(13.5, 19.5, 0.7, 0.7), around(-13.5, -19.5, 0.7, 0.7), around(13.5, -19.5, 0.7, 0.7)); // plantes
-    boxes.push(around(-6, 10, 1.3, 0.35), around(6, 10, 1.3, 0.35)); // bancs
+    const f = LOBBY_FURNITURE;
+    boxes.push(around(f.desk.x, f.desk.z, f.desk.hx, f.desk.hz)); // banque d'accueil
+    f.benches.forEach((b) => boxes.push(around(b.x, b.z, 0.35, 1.3)));
+    f.planters.forEach((p) => boxes.push(around(p.x, p.z, 0.42, 1.25)));
+    f.pots.forEach((p) => boxes.push(around(p.x, p.z, 0.5, 0.5)));
+    f.trees.forEach((p) => boxes.push(around(p.x, p.z, 0.6, 0.6)));
   }
   if (floor === 5) {
     boxes.push(around(-11, 12, 1.1, 1.1)); // cyprès

@@ -8,11 +8,11 @@ const ROWS: [string[], string][] = [
   [["←", "→"], "Tourner la tête (jouable sans souris)"],
   [["Souris"], "Regarder autour de soi (cliquer sur la vue pour verrouiller)"],
   [["Maj"], "Courir"],
-  [["E", "Clic"], "Interagir : pancarte, casino, borne Pingu, crédits…"],
-  [["C"], "Poser une question à Chrono, la mascotte"],
-  [["P"], "Mode Pingu : le pingouin prend la page"],
+  [["Espace"], "Sauter"],
+  [["E", "Clic"], "Interagir : pancarte, casino, jeu de l'étage…"],
+  [["C"], "Poser une question à Chrono, votre guide"],
   [["M"], "Couper / remettre le son"],
-  [["Échap"], "Menu pause : commandes, crédits, RESET"],
+  [["Échap"], "Menu pause : infos de visite, réglages, crédits, RESET"],
 ];
 
 export function ControlsModal({ onClose }: { onClose: () => void }) {
@@ -33,11 +33,11 @@ export function ControlsModal({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <ul className="mt-5 list-disc space-y-1 pl-5 text-sm text-white/75">
-        <li>L&apos;ascenseur ne fait que monter : RDC → 1 → 2 → 3 → 4 → Rooftop. Une fois le toit atteint, il devient libre.</li>
+        <li>L&apos;ascenseur ne fait que monter, d&apos;un étage à chaque trajet. Montez jusqu&apos;au bout pour qu&apos;il devienne libre.</li>
         <li>Chaque pancarte lue pour la première fois rapporte 2 Jetons de Chronos.</li>
-        <li>Misez vos jetons à la Machine à Proba Chronologique (une par étage) pour débloquer anecdotes rares et indices.</li>
-        <li>Chaque étage a sa borne d&apos;arcade Pingu : récupérez le poisson doré pour obtenir la clé de l&apos;étage (+5 jetons).</li>
-        <li>Le bouton RESET (menu Échap ou barre du haut) remet la visite à zéro.</li>
+        <li>Misez vos jetons à la Machine à Proba Chronologique (une par étage) pour débloquer des anecdotes rares.</li>
+        <li>Chaque galerie cache un appareil de jeu : lancez-le et aidez Pingu à attraper le poisson doré pour obtenir la clé de l&apos;étage (+5 jetons).</li>
+        <li>Le bouton RESET du menu Échap remet la visite à zéro.</li>
       </ul>
     </Modal>
   );

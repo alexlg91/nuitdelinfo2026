@@ -9,6 +9,11 @@ export const player = {
   pitch: 0,
   /** Vitesse horizontale courante (m/s) */
   speed: 0,
+  /** Hauteur des pieds au-dessus du sol (saut) et vitesse verticale (m/s) */
+  y: 0,
+  vy: 0,
+  /** Facteur de sensibilité de la souris (réduit quand on regarde dans le télescope) */
+  lookScale: 1,
 };
 
 /** Commandes virtuelles (boutons tactiles du HUD) : -1..1 */

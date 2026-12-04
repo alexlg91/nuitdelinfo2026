@@ -135,6 +135,10 @@ export function TouchControls() {
       <button className="fixed right-4 bottom-36 z-20 grid h-16 w-16 place-items-center rounded-full bg-[var(--accent)] text-lg font-black text-black disabled:opacity-40" disabled={!hover} onClick={() => interact(hover)} aria-label="Interagir">
         E
       </button>
+      {/* Pas de touche Échap sur écran tactile : accès au menu pause */}
+      <button className="fixed right-4 bottom-56 z-20 grid h-12 w-12 place-items-center rounded-full bg-black/45 text-lg text-white" onClick={() => useMuseum.getState().setPaused(true)} aria-label="Menu">
+        ☰
+      </button>
     </>
   );
 }

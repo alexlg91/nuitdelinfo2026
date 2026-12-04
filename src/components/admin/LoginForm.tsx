@@ -26,7 +26,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={submit} className="glass w-full max-w-sm rounded-2xl p-6 shadow-2xl" aria-labelledby="login-title">
-      <p className="text-xs font-bold tracking-[0.25em] text-[#d4a63c] uppercase">Musée des Réussites · Défi 5</p>
+      <p className="text-xs font-bold tracking-[0.25em] text-[#d4a63c] uppercase">Le Panthéon du Progrès · Défi 5</p>
       <h1 id="login-title" className="mt-1 text-2xl font-bold">
         Journal des erreurs
       </h1>

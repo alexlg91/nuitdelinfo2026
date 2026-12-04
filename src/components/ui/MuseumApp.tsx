@@ -1,20 +1,21 @@
 "use client";
-/** Application du musée : scène 3D + HUD + mascotte + modales + mini-jeu Pingu. */
+/** Application du musée : scène 3D + réticule + guide Chrono + modales + mini-jeu Pingu. */
 import { useEffect, useRef, useState } from "react";
 import { FLOORS } from "@/lib/floors";
 import { ambient } from "@/lib/client/audio";
-import { unlockPointer } from "@/lib/client/pointer";
+import { resumeControl } from "@/lib/client/pointer";
 import { useMuseumSync } from "@/hooks/useMuseumSync";
 import { useMuseum } from "@/store/museum";
 import MuseumCanvas from "@/components/museum/MuseumCanvas";
 import { ErrorBoundary } from "@/components/system/ErrorBoundary";
 import { Mascot } from "@/components/mascot/Mascot";
 import { PinguGame } from "@/components/pingu/PinguGame";
-import { CenterOverlay, HUD } from "./HUD";
+import { CenterOverlay } from "./HUD";
 import { IntroScreen } from "./IntroScreen";
 import { Modals } from "./Modals";
 import { FadeOverlay, TeleportBanner, Toasts, TouchControls } from "./Overlays";
 import { PauseMenu } from "./PauseMenu";
+import { TelescopeOverlay } from "./TelescopeOverlay";
 
 function webglAvailable() {
   try {
@@ -31,15 +32,33 @@ function NoWebGL() {
       <div className="glass max-w-lg rounded-2xl p-6 text-center">
         <h2 className="text-xl font-bold">WebGL indisponible</h2>
         <p className="mt-2 text-sm text-white/70">
-          Votre navigateur ne peut pas afficher le musée en 3D (accélération matérielle désactivée ?). Les pancartes, la mascotte, le casino et
-          Pingu restent accessibles depuis le menu.
+          Votre navigateur ne peut pas afficher le musée en 3D (accélération matérielle désactivée ?). Activez l&apos;accélération matérielle
+          puis rechargez la page.
         </p>
       </div>
     </div>
   );
 }
 
-/** Raccourcis globaux : P (Pingu), M (son), Échap (menu pause) */
+/**
+ * Retour direct en vue FPS : dès qu'une interface se ferme (pancarte, casino, mini-jeu,
+ * discussion avec Chrono…), on redemande le verrouillage du pointeur, sans clic.
+ * La fermeture est un geste de l'utilisateur (clic, touche) ou suit un exitPointerLock()
+ * fait par le jeu lui-même : le navigateur accepte alors la demande.
+ */
+function useAutoRelock() {
+  useEffect(
+    () =>
+      useMuseum.subscribe((s, prev) => {
+        const closed = (prev.modal && !s.modal) || (prev.pingu && !s.pingu) || (prev.chatOpen && !s.chatOpen);
+        if (!closed || !s.started || s.paused || s.modal || s.pingu || s.chatOpen) return;
+        resumeControl();
+      }),
+    [],
+  );
+}
+
+/** Raccourcis globaux : M (son), Échap (menu pause) */
 function useGlobalShortcuts() {
   const lastLockChange = useRef(0);
   useEffect(() => {
@@ -50,10 +69,7 @@ function useGlobalShortcuts() {
       const s = useMuseum.getState();
       if (!s.started) return;
       const key = e.key.toLowerCase();
-      if (e.code === "KeyP" && !s.modal && !e.repeat) {
-        unlockPointer();
-        s.setPingu(!s.pingu);
-      } else if (key === "m" && !e.repeat) {
+      if (key === "m" && !e.repeat) {
         ambient.start();
         ambient.setMuted(!ambient.getPrefs().muted);
       } else if (e.key === "Escape" && !s.modal && !s.pingu && !s.chatOpen && !document.pointerLockElement) {
@@ -74,6 +90,7 @@ function useGlobalShortcuts() {
 export default function MuseumApp() {
   useMuseumSync();
   useGlobalShortcuts();
+  useAutoRelock();
   const started = useMuseum((s) => s.started);
   const floor = useMuseum((s) => s.floor);
   const pingu = useMuseum((s) => s.pingu);
@@ -96,8 +113,8 @@ export default function MuseumApp() {
         </ErrorBoundary>
       ) : null}
       <FadeOverlay />
-      {started && <HUD />}
       {started && <CenterOverlay />}
+      {started && <TelescopeOverlay />}
       {started && !pingu && <TouchControls />}
       <Toasts />
       <Mascot />

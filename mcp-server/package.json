@@ -1,7 +1,7 @@
 {
   "name": "musee-reussites-mcp-server",
   "version": "1.0.0",
-  "description": "Serveur MCP du Musée des Réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026, équipe M1 Cyber",
+  "description": "Serveur MCP du Panthéon du Progrès (2006–2046) — Nuit de l'Info 2026, équipe M1 Cyber",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

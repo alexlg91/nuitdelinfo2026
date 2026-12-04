@@ -165,6 +165,21 @@ export function loadTextureWithFallback(url: string, fallbackLabel: string, onRe
 
 // ───────────── Unes de journaux dystopiques (Salle des Dérives) ─────────────
 
+/** Dimensions du canevas d'une Une (newspaperTexture) */
+export const NEWSPAPER_PX = { w: 768, h: 1024 } as const;
+
+/**
+ * Encart photo (rectangle noir) d'une Une, en pixels du canevas : mêmes calculs que
+ * newspaperTexture, sans redessiner l'article. Sert à poser une photo animée
+ * exactement par-dessus, sans modifier la texture d'origine.
+ */
+export function newspaperPhotoRect(headline: string) {
+  const { ctx } = makeCanvas(4, 4);
+  ctx.font = `900 58px ${SERIF}`;
+  const y = wrapText(ctx, headline.toUpperCase(), NEWSPAPER_PX.w / 2, 200, NEWSPAPER_PX.w - 90, 64, 6);
+  return { x: 50, y: y + 20, w: NEWSPAPER_PX.w - 100, h: 240 };
+}
+
 export function newspaperTexture(masthead: string, date: string, headline: string, seed: number) {
   return canvasTexture(768, 1024, (ctx, w, h) => {
     let s = seed;

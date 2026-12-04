@@ -8,15 +8,15 @@
  *   - [data-pingu="ladder"]        → échelles (↑/↓)
  *   - [data-pingu="hazard"]        → obstacles (retour au départ)
  *   - [data-pingu="goal"]          → poisson doré = clé de l'étage (+5 jetons, une fois par étage)
- * Le HUD et la mascotte, eux aussi dans le DOM, deviennent des plateformes.
+ * Le décor (cadres, écrans, objets en lévitation, panneaux holographiques) change avec l'étage
+ * où se trouve la borne : ce sont de vrais éléments DOM, détectés comme le reste de la page.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { exhibitsOnFloor } from "@/lib/exhibits";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FLOORS } from "@/lib/floors";
-import { CREDITS } from "@/lib/credits";
 import { apiPost } from "@/lib/client/api";
 import { ambient } from "@/lib/client/audio";
 import { useMuseum, type ServerVisitorState } from "@/store/museum";
+import { DecorPiece, THEMES } from "./decor";
 
 type Kind = "platform" | "wall" | "ladder" | "hazard" | "goal";
 interface Solid {
@@ -36,8 +36,7 @@ const CLIMB = 230;
 const MAX_FALL = 1400;
 const COYOTE = 0.09;
 
-const SCAN_SELECTOR = "[data-pingu], .pingu-page h2, .pingu-page h3, .pingu-page article, .pingu-page button, .pingu-page p";
-const KIND_COLOR: Record<Kind, string> = { platform: "#22d3ee", wall: "#f97316", ladder: "#a3e635", hazard: "#ef4444", goal: "#facc15" };
+const SCAN_SELECTOR = "[data-pingu], .pingu-page h2, .pingu-page button";
 
 /** Scan du DOM réel : chaque élément visible devient un objet physique */
 function scanDom(): Solid[] {
@@ -82,46 +81,16 @@ function PinguSprite() {
   );
 }
 
-/** Contenu de la « Gazette » : de vrais éléments DOM, propres à chaque étage */
-function useGazette(floor: number) {
-  return useMemo(() => {
-    if (floor >= 1 && floor <= 4) {
-      return exhibitsOnFloor(floor).map((e) => ({ k: e.id, kicker: String(e.year), title: e.title, text: e.short }));
-    }
-    if (floor === 0) {
-      return [
-        { k: "team", kicker: "Équipe", title: CREDITS.team, text: CREDITS.members.join(", ") },
-        { k: "uni", kicker: "Établissement", title: CREDITS.university, text: `${CREDITS.faculty} · ${CREDITS.school}` },
-        { k: "event", kicker: "Événement", title: CREDITS.event, text: "Une nuit, cinq défis, quarante ans de réussites." },
-        { k: "tip1", kicker: "Astuce", title: "Jetons de Chronos", text: "Chaque pancarte lue rapporte 2 jetons." },
-        { k: "tip2", kicker: "Astuce", title: "Ascenseur", text: "Sens unique vers le haut, jusqu'au Rooftop." },
-        { k: "tip3", kicker: "Astuce", title: "Chrono", text: "Appuie sur C pour poser une question." },
-      ];
-    }
-    return [
-      { k: "m1", kicker: "Rooftop", title: "Merci !", text: "Vous avez parcouru quarante ans de progrès." },
-      { k: "m2", kicker: "Van Gogh", title: "La Nuit étoilée", text: "Un ciel peint en shader, tourbillons compris." },
-      { k: "m3", kicker: "Ascenseur", title: "Accès libre", text: "Revisitez n'importe quel étage." },
-      { k: "m4", kicker: "Secret", title: "Étage 3", text: "Avez-vous trouvé la Salle des Dérives ?" },
-      { k: "m5", kicker: "Équipe", title: CREDITS.team, text: CREDITS.members.join(", ") },
-    ];
-  }, [floor]);
-}
-
 export function PinguGame() {
   const floor = useMuseum((s) => s.floor);
   const visitorId = useMuseum((s) => s.visitorId);
-  const cards = useGazette(floor);
-  const top = cards.slice(0, Math.ceil(cards.length / 2) - 1 || 1);
-  const bottom = cards.slice(top.length);
+  const theme = THEMES[floor] ?? THEMES[1];
 
   const pinguRef = useRef<HTMLDivElement>(null);
   const solids = useRef<Solid[]>([]);
   const keys = useRef(new Set<string>());
   const jumpQueued = useRef(false);
   const body = useRef({ x: 30, y: 0, vx: 0, vy: 0, onGround: false, climbing: false, facing: 1, coyote: 0, dropUntil: 0, dead: 0, walk: 0 });
-  const [showScan, setShowScan] = useState(false);
-  const [scanView, setScanView] = useState<Solid[]>([]);
   const [stats, setStats] = useState({ time: 0, falls: 0 });
   const [won, setWon] = useState<null | { granted: number }>(null);
   const [ouch, setOuch] = useState(false);
@@ -156,7 +125,6 @@ export function PinguGame() {
   useEffect(() => {
     const rescan = () => {
       solids.current = scanDom();
-      setScanView(solids.current);
     };
     rescan();
     respawn();
@@ -173,6 +141,8 @@ export function PinguGame() {
     const down = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.preventDefault();
+        // Sans quoi le raccourci global ouvrirait le menu pause par-dessus le retour en vue FPS
+        e.stopPropagation();
         exit();
         return;
       }
@@ -352,30 +322,26 @@ export function PinguGame() {
     return () => cancelAnimationFrame(raf);
   }, [floor, visitorId, respawn]);
 
-  const counts = scanView.reduce<Record<Kind, number>>((acc, s) => ((acc[s.kind] += 1), acc), { platform: 0, wall: 0, ladder: 0, hazard: 0, goal: 0 });
   const rungs = (n: number) => Array.from({ length: n }, (_, i) => <li key={i} className="h-0 border-t-4 border-amber-200/70" />);
 
   return (
     <>
-      {/* Voile sur la scène 3D (sous le HUD et la mascotte, qui restent des plateformes) */}
-      <div className="fixed inset-0 z-[15] bg-[#0b0d12]/80 backdrop-blur-[2px]" />
+      {/* Voile sur la scène 3D, teinté selon l'étage */}
+      <div className="fixed inset-0 z-[15] backdrop-blur-[2px]" style={{ background: theme.backdrop }} />
 
-      <div className="pingu-page fixed inset-x-0 top-[9rem] bottom-0 z-[16] mx-auto grid max-w-6xl grid-cols-[56px_1fr_56px] grid-rows-[auto_1fr_1fr] gap-x-3 px-3 text-white">
+      <div className="pingu-page fixed inset-x-0 top-[4.5rem] bottom-0 z-[16] mx-auto grid max-w-6xl grid-cols-[56px_1fr_56px] grid-rows-[auto_1fr_1fr] gap-x-3 px-3 text-white">
         {/* En-tête : titre + barre d'outils */}
         <header className="col-span-2 flex flex-wrap items-end justify-between gap-2 pb-2">
           <div>
-            <h2 className="font-serif text-2xl font-bold sm:text-3xl">🐧 Le pingouin prend la page !</h2>
-            <p className="text-sm text-white/65">
-              Gazette du musée · {FLOORS[floor].name}. Pingu a scanné {scanView.length} éléments réels de cette page : à lui le poisson doré !
+            <h2 className="font-serif text-2xl font-bold sm:text-3xl">🐧 Pingu · {FLOORS[floor].name}</h2>
+            <p className="text-sm text-white/65" data-pingu="ignore">
+              {theme.subtitle} À toi le poisson doré !
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5" data-pingu-ignore>
             <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs">
               ⏱ {stats.time.toFixed(1)} s · 💥 {stats.falls}
             </span>
-            <button className="btn px-3 py-1.5 text-xs" onClick={() => setShowScan((v) => !v)} aria-pressed={showScan}>
-              {showScan ? "Masquer" : "Voir"} le scan
-            </button>
             <button className="btn px-3 py-1.5 text-xs" onClick={restart}>
               ⟲ Recommencer <kbd className="kbd">R</kbd>
             </button>
@@ -390,57 +356,38 @@ export function PinguGame() {
           </span>
         </div>
 
-        {/* Zone haute : articles + échelle de droite */}
+        {/* Zone haute : décor + échelle de droite */}
         <div />
-        <section className="flex flex-wrap items-end gap-3 self-end pb-6">
-          {top.map((c) => (
-            <article key={c.k} className="glass max-w-[15rem] flex-1 basis-40 rounded-xl p-3">
-              <p className="accent-text text-[11px] font-bold tracking-widest uppercase">{c.kicker}</p>
-              <h3 className="text-sm font-bold">{c.title}</h3>
-            </article>
+        <section className="flex flex-wrap items-end justify-around gap-4 self-end pb-6" aria-hidden>
+          {theme.top.map((piece, i) => (
+            <DecorPiece key={i} floor={floor} piece={piece} />
           ))}
         </section>
         <ul data-pingu="ladder" className="flex flex-col justify-around border-x-4 border-amber-300/80 bg-amber-200/5" aria-label="Échelle">
           {rungs(10)}
         </ul>
 
-        {/* Zone basse : échelle de gauche + articles (avec obstacles) + palier */}
+        {/* Zone basse : échelle de gauche + décor (avec obstacles) + palier */}
         <ul data-pingu="ladder" className="flex flex-col justify-around border-x-4 border-amber-300/80 bg-amber-200/5" aria-label="Échelle">
           {rungs(10)}
         </ul>
-        <section className="relative flex flex-wrap items-start gap-3 self-start">
-          {bottom.map((c, i) => (
-            <article key={c.k} className="glass relative max-w-[14rem] flex-1 basis-36 rounded-xl p-3">
+        <section className="relative flex flex-wrap items-start justify-around gap-4 self-start" aria-hidden>
+          {theme.bottom.map((piece, i) => (
+            <div key={i} className="relative">
               {i % 2 === 1 && (
-                <span data-pingu="hazard" className="absolute -top-7 left-1/2 -translate-x-1/2 text-xl" role="img" aria-label="Café renversé (obstacle)">
-                  ☕
+                <span data-pingu="hazard" className="absolute -top-8 left-1/2 -translate-x-1/2 text-2xl" role="img" aria-label={theme.hazardLabel}>
+                  {theme.hazard}
                 </span>
               )}
-              <p className="accent-text text-[11px] font-bold tracking-widest uppercase">{c.kicker}</p>
-              <h3 className="text-sm font-bold">{c.title}</h3>
-              <p className="mt-1 text-xs text-white/70">{c.text}</p>
-            </article>
+              <DecorPiece floor={floor} piece={piece} />
+            </div>
           ))}
-          {bottom.length > 2 && (
-            <div data-pingu="wall" className="absolute -top-24 left-[46%] h-24 w-4 rounded-t-md bg-gradient-to-b from-orange-300 to-orange-600" title="Colonne (mur)" />
-          )}
+          <div data-pingu="wall" className="absolute -top-24 left-[46%] h-24 w-4 rounded-t-md" style={{ background: theme.wall }} title="Mur" />
         </section>
         <div className="self-start">
           <div data-pingu="platform" className="h-3 rounded bg-amber-300/80" title="Palier" />
         </div>
       </div>
-
-      {/* Visualisation du scan DOM */}
-      {showScan &&
-        scanView.map((s, i) => (
-          <div key={i} className="pingu-outline" style={{ left: s.x1, top: s.y1, width: s.x2 - s.x1, height: s.y2 - s.y1, borderColor: KIND_COLOR[s.kind] }} />
-        ))}
-      {showScan && (
-        <div className="glass fixed bottom-3 left-1/2 z-[61] -translate-x-1/2 rounded-full px-4 py-1.5 text-xs" data-pingu-ignore>
-          <span style={{ color: KIND_COLOR.platform }}>■ {counts.platform} plateformes</span> · <span style={{ color: KIND_COLOR.ladder }}>■ {counts.ladder} échelles</span> ·{" "}
-          <span style={{ color: KIND_COLOR.wall }}>■ {counts.wall} murs</span> · <span style={{ color: KIND_COLOR.hazard }}>■ {counts.hazard} dangers</span>
-        </div>
-      )}
 
       {/* Pingu lui-même */}
       <div ref={pinguRef} className="pointer-events-none fixed top-0 left-0 z-[60] origin-center will-change-transform" data-pingu-ignore aria-hidden>
@@ -448,7 +395,7 @@ export function PinguGame() {
       </div>
       {ouch && (
         <div className="pointer-events-none fixed inset-x-0 top-1/3 z-[61] text-center text-3xl font-black text-red-300 drop-shadow" role="status">
-          Aïe ! Café renversé…
+          {theme.ouch}
         </div>
       )}
 

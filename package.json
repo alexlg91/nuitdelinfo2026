@@ -2,7 +2,7 @@
   "name": "musee-des-reussites",
   "version": "1.0.0",
   "private": true,
-  "description": "Le Musée des Réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026 — M1 Cyber, Université Catholique de Lille",
+  "description": "Le Panthéon du Progrès (2006–2046) — Nuit de l'Info 2026 — M1 Cyber, Université Catholique de Lille",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -18,7 +18,9 @@
     "@prisma/client": "6.19.3",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
     "next": "^16.5.0",
+    "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

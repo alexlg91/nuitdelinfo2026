@@ -1,4 +1,4 @@
-// Le Musée des Réussites de l'Humanité — schéma SQLite
+// Le Panthéon du Progrès — schéma SQLite
 // Défi 5 (logs) + état de visite + casino + file de commandes MCP
 
 generator client {

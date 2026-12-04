@@ -25,7 +25,7 @@ export const FLOORS: Record<FloorId, FloorInfo> = {
     name: "Rez-de-chaussée",
     short: "RDC",
     era: "Hall d'accueil",
-    support: "Accueil, crédits & commandes",
+    support: "Accueil & commandes",
     accent: "#c8a24a",
     mascotStage: 0,
   },

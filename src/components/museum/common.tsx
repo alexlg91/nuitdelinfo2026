@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "rea
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Hover } from "@/store/museum";
+import { prefersReducedMotion } from "./graphics";
 import { makeCanvas } from "./textures";
 
 // ───────────── Registre des objets interactifs (raycast depuis le centre de l'écran) ─────────────
@@ -31,6 +32,28 @@ export function Interactive({ data, children, position, rotation }: { data: Hove
 // ───────────── Écran animé (CanvasTexture redessinée à ~fps images/s) ─────────────
 
 export type DrawFn = (ctx: CanvasRenderingContext2D, t: number, w: number, h: number) => void;
+
+/**
+ * Chaque mise à jour d'un écran renvoie toute sa texture au GPU : c'était le premier poste
+ * de dépense de l'étage 2 (≈ 16 ms/image en 1080p sur un GPU intégré). On ne redessine donc
+ * que les écrans dans le champ de la caméra, et les écrans lointains au ralenti.
+ */
+const FAR_SCREEN = 12;
+const FAR_FPS = 4;
+const screenView = { frame: -1, frustum: new THREE.Frustum(), m: new THREE.Matrix4() };
+const _sphere = new THREE.Sphere();
+
+function screenVisible(camera: THREE.Camera, mesh: THREE.Mesh, frame: number) {
+  if (screenView.frame !== frame) {
+    screenView.frame = frame;
+    screenView.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    screenView.frustum.setFromProjectionMatrix(screenView.m);
+  }
+  if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+  _sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+  if (!screenView.frustum.intersectsSphere(_sphere)) return 0;
+  return _sphere.center.distanceTo(camera.position);
+}
 
 export function AnimatedScreen({
   width,
@@ -63,16 +86,27 @@ export function AnimatedScreen({
     return t;
   }, [canvas]);
   const acc = useRef(1);
+  const mesh = useRef<THREE.Mesh>(null);
+  const first = useRef(true);
   useEffect(() => () => tex.dispose(), [tex]);
   useFrame((state, dt) => {
     acc.current += dt;
-    if (acc.current < 1 / fps) return;
+    const m = mesh.current;
+    let interval = 1 / fps;
+    // Le premier dessin a toujours lieu (sinon l'écran resterait noir jusqu'au premier regard)
+    if (m && !first.current) {
+      const dist = screenVisible(state.camera, m, state.gl.info.render.frame);
+      if (dist === 0) return; // hors champ : ni dessin ni envoi au GPU
+      if (dist > FAR_SCREEN) interval = Math.max(interval, 1 / FAR_FPS);
+    }
+    if (acc.current < interval) return;
     acc.current = 0;
+    first.current = false;
     draw(ctx, state.clock.elapsedTime, res, ch);
     tex.needsUpdate = true;
   });
   return (
-    <mesh position={position} rotation={rotation}>
+    <mesh ref={mesh} position={position} rotation={rotation}>
       <planeGeometry args={[width, height]} />
       <meshBasicMaterial map={tex} transparent={opacity < 1} opacity={opacity} toneMapped={false} color={new THREE.Color(glow, glow, glow)} side={side} depthWrite={opacity >= 1} />
     </mesh>
@@ -80,6 +114,8 @@ export function AnimatedScreen({
 }
 
 // ───────────── Matériau holographique (fresnel + scanlines + scintillement) ─────────────
+// Les bords (Fresnel) sont volontairement surexposés (uBoost > 1) : c'est ce qui
+// déclenche le Bloom sélectif du post-traitement sur les hologrammes de l'étage 4.
 
 const holoVertex = /* glsl */ `
   varying vec3 vNormal;
@@ -98,25 +134,30 @@ const holoFragment = /* glsl */ `
   uniform vec3 uColor;
   uniform float uTime;
   uniform float uOpacity;
+  uniform float uBoost;
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vWorld;
   void main() {
-    float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.0);
-    float scan = 0.5 + 0.5 * sin(vWorld.y * 55.0 - uTime * 5.0);
-    float band = smoothstep(0.92, 1.0, fract(vWorld.y * 0.6 - uTime * 0.35));
-    float flicker = 0.9 + 0.1 * sin(uTime * 37.0) * sin(uTime * 13.0);
-    float a = (0.12 + fres * 0.85 + scan * 0.12 + band * 0.5) * uOpacity * flicker;
-    vec3 col = uColor * (0.7 + fres * 1.2 + band * 0.8);
+    float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.2);
+    // Scanlines fines qui défilent + bande de balayage lente
+    float lines = smoothstep(0.18, 0.42, abs(fract(vWorld.y * 32.0 - uTime * 1.4) - 0.5));
+    float band = smoothstep(0.9, 1.0, fract(vWorld.y * 0.6 - uTime * 0.35));
+    float flicker = 0.92 + 0.08 * sin(uTime * 37.0) * sin(uTime * 13.0);
+    float a = (0.12 + fres * 0.85 + band * 0.5) * (0.55 + 0.45 * lines) * uOpacity * flicker;
+    vec3 col = uColor * (0.6 + fres * uBoost + band * 0.9);
     gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+    #include <colorspace_fragment>
   }
 `;
+
+const REDUCED_MOTION = prefersReducedMotion();
 
 export function useHolo(color: string, opacity = 1) {
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uColor: { value: new THREE.Color(color) }, uTime: { value: 0 }, uOpacity: { value: opacity } },
+        uniforms: { uColor: { value: new THREE.Color(color) }, uTime: { value: 0.7 }, uOpacity: { value: opacity }, uBoost: { value: 2.6 } },
         vertexShader: holoVertex,
         fragmentShader: holoFragment,
         transparent: true,
@@ -128,7 +169,8 @@ export function useHolo(color: string, opacity = 1) {
   );
   useEffect(() => () => mat.dispose(), [mat]);
   useFrame((s) => {
-    mat.uniforms.uTime.value = s.clock.elapsedTime;
+    // prefers-reduced-motion : hologramme figé (ni défilement ni scintillement)
+    if (!REDUCED_MOTION) mat.uniforms.uTime.value = s.clock.elapsedTime;
   });
   return mat;
 }
@@ -224,7 +266,24 @@ export function HoloProjector({ color = "#22d3ee" }: { color?: string }) {
   );
 }
 
-export function Spot({ position, target, intensity = 30, color = "#fff6e5", angle = 0.55 }: { position: [number, number, number]; target: [number, number, number]; intensity?: number; color?: string; angle?: number }) {
+export function Spot({
+  position,
+  target,
+  intensity = 30,
+  color = "#fff6e5",
+  angle = 0.55,
+  penumbra = 0.7,
+  distance = 14,
+}: {
+  position: [number, number, number];
+  target: [number, number, number];
+  intensity?: number;
+  color?: string;
+  angle?: number;
+  /** 0 = bord du cône net, 1 = très diffus */
+  penumbra?: number;
+  distance?: number;
+}) {
   const light = useRef<THREE.SpotLight>(null);
   const tgt = useMemo(() => new THREE.Object3D(), []);
   useLayoutEffect(() => {
@@ -232,7 +291,7 @@ export function Spot({ position, target, intensity = 30, color = "#fff6e5", angl
     tgt.updateMatrixWorld();
     if (light.current) light.current.target = tgt;
   }, [target, tgt]);
-  return <spotLight ref={light} position={position} intensity={intensity} angle={angle} penumbra={0.7} decay={1.6} distance={14} color={color} />;
+  return <spotLight ref={light} position={position} intensity={intensity} angle={angle} penumbra={penumbra} decay={1.6} distance={distance} color={color} />;
 }
 
 export const gold = { color: "#d4a63c", metalness: 1, roughness: 0.28 } as const;
